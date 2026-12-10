@@ -4,8 +4,6 @@ Alignify is a platform that helps people get on the same page before starting a 
 
 Our goal is simple: make sure everyone is aligned before the building begins.
 
-**Live demo:** [add the deployed link here]
-
 ## 🎯 Problem We Aim to Solve
 
 When people work together, unclear expectations and different interpretations make it hard to move from an idea to execution. A client writes *"We need a modern website, ready soon, budget is flexible"*, and the developer has to guess what is being delivered, by when and for how much. Wrong guesses lead to rework, scope creep and disputes about money.
@@ -30,23 +28,23 @@ The AI (Google Gemini) only suggests readings and quotes. Fixed rules in code de
 | Area | Tools / Technologies |
 |---|---|
 | Frontend | Next.js 16, React 19, TypeScript, CSS |
-| UI/UX Design | Frontend UI generated with **Manus**, then edited by our team; [add any other design tools] |
+| UI/UX Design | Frontend UI generated with **Manus**, then edited by our team; |
 | Backend | Next.js API routes (TypeScript on Node.js), Zod for validating AI responses |
 | AI / LLM | Google Gemini API (`gemini-3.5-flash-lite`) |
 | Voice input | Web Speech API (browser speech recognition) |
 | Deployment | OpenNext for Cloudflare, Wrangler |
-| Research & Documentation | [add tools used, including any AI assistants] |
+| Research & Documentation (NotebookLM) |
 | Version Control | Git and GitHub |
 
 ## 🤖 AI Tools Disclosure
 
-- **Manus** generated the first version of the frontend UI. We then [describe what you changed, e.g. connected it to our API routes, changed the flow, fixed layout issues].
+- **Manus** generated the first version of the frontend UI. - **ChatGPT** helped us brainstorm and refine our solution to the BriefReady problem statement.
+- **Claude (Anthropic)** helped with logo concepts, [writing parts of the backend code / reviewing our code], setting up the project locally.
 - **Google Gemini API** powers the message review and reply comparison inside the app.
-- [List any other AI tools used to write code, research or documentation, and what they helped with.]
 
 ## 👩‍💻 Team Contributions
 
-**Team Hogwarts_hackers**
+**Team Hogwarts_Hackers**
 
 **Aditi Nayak**
 - [AI part she worked on, e.g. Gemini integration, prompts and response schemas]
@@ -74,9 +72,6 @@ Create a file called `.env.local` in the project folder:
 
 ```
 GEMINI_API_KEY=your_key_here
-```
-
-Get a free key at [Google AI Studio](https://aistudio.google.com). Without a key, the app still runs using the backup rules.
 
 > **Windows PowerShell:** use `Set-Content .env.local "GEMINI_API_KEY=your_key_here" -Encoding ascii`, because `echo ... > .env.local` saves the file in a format Next.js cannot read.
 
