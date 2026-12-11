@@ -10,7 +10,7 @@ export const maxDuration = 60;
  * It never shows the full key.
  */
 export async function GET(request: Request) {
-  if (!allowRequest(visitorKey(request))) {
+  if (!allowRequest(`status:${visitorKey(request)}`, 12)) {
     return Response.json({ ok: false, error: "Too many checks. Wait a minute." }, { status: 429 });
   }
 

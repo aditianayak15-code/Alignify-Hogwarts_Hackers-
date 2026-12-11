@@ -13,7 +13,7 @@ function fail(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  if (!allowRequest(visitorKey(request))) {
+  if (!allowRequest(`compare:${visitorKey(request)}`, 40)) {
     return fail("You reached the limit for this minute. Please wait a moment.", 429);
   }
 

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import FlowSteps from "@/components/FlowSteps";
 import { useProject } from "@/components/ProjectProvider";
 import { buildPlan } from "@/lib/plan";
+import { AgreementPanel, HistoryTimeline } from "@/components/AgreementPanel";
+import { disputeStatus, ROLE_INFO, STATUS_LABEL } from "@/lib/disputes";
 
 function rupees(value: number) {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
@@ -16,7 +18,23 @@ function day(iso?: string | null) {
 }
 
 export default function BriefPage() {
-  const { hydrated, data, agreedPoints, accepted, projectName, developerName, clientName, replyAt, counts } = useProject();
+  const {
+    hydrated,
+    data,
+    agreedPoints,
+    accepted,
+    projectName,
+    developerName,
+    clientName,
+    replyAt,
+    counts,
+    projectId,
+    closedAt,
+    setProjectClosed,
+    disputes,
+    clientAnswers,
+    links,
+  } = useProject();
   const [rate, setRate] = useState(750);
   const [copied, setCopied] = useState(false);
 
@@ -225,6 +243,27 @@ export default function BriefPage() {
           <blockquote className="sheet__quote">{data.message}</blockquote>
         </section>
 
+        {disputes && data && disputes.forMessage === data.message && disputes.items.length > 0 && (
+          <section className="sheet__section sheet__disputes">
+            <h3>Disputes checked before building</h3>
+            <p className="sheet__note">
+              {disputes.items.filter((d) => disputeStatus(d, { accepted, clientAnswers, links }) === "prevented").length} of{" "}
+              {disputes.items.length} predicted disputes prevented by an agreed answer.
+            </p>
+            <ul className="sheet__dlist">
+              {disputes.items.map((d) => {
+                const st = disputeStatus(d, { accepted, clientAnswers, links });
+                return (
+                  <li key={d.id} className={st === "prevented" ? "is-done" : ""}>
+                    <b>&ldquo;{ROLE_INFO[d.role].says}&rdquo;</b> ({d.decisionName}):{" "}
+                    {st === "prevented" ? `prevented, agreed: ${accepted[d.decisionId]?.answer}` : STATUS_LABEL[st].toLowerCase()}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         <section className="sheet__section sheet__sign">
           <h3>5. Sign-off</h3>
           <p className="sheet__note">By signing, both sides agree to section 1. Anything new is added as a change, with its own price and time.</p>
@@ -245,14 +284,21 @@ export default function BriefPage() {
         <footer className="sheet__foot">Prepared with Alignify · Settle it before you build it.</footer>
       </article>
 
+      <AgreementPanel />
+      <HistoryTimeline />
+
       <div className="next-step brief-toolbar__next">
         <div>
-          <p className="next-step__title">Starting work for another client?</p>
-          <p className="next-step__text">This project stays saved in My projects.</p>
+          <p className="next-step__title">{closedAt ? "This project is closed." : "Is everything agreed and done?"}</p>
+          <p className="next-step__text">
+            {closedAt
+              ? "It stays in My projects under Closed. Reopen it if anything changes."
+              : "Mark the project as closed. It moves to the Closed list in My projects, and you can reopen it later."}
+          </p>
         </div>
-        <Link className="btn btn--ghost" href="/projects">
-          My projects
-        </Link>
+        <button type="button" className="btn btn--primary" onClick={() => setProjectClosed(projectId, !closedAt)}>
+          {closedAt ? "Reopen project" : "Mark project as closed"}
+        </button>
       </div>
     </main>
   );

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProject } from "./ProjectProvider";
 
@@ -12,7 +11,7 @@ const STEPS = [
   { href: "/brief", label: "Final brief", alt: ["/brief"] },
 ];
 
-/** The five steps of one project, with where you are now. */
+/** Shows the five steps of one project and where you are. Moving between pages is done in the sidebar. */
 export default function FlowSteps() {
   const pathname = usePathname() ?? "";
   const { data, message, linkSentAt, replyAt, counts, hydrated } = useProject();
@@ -33,17 +32,17 @@ export default function FlowSteps() {
   else if (pathname.startsWith("/brief")) current = 4;
 
   return (
-    <nav className="flow" aria-label="Project steps">
+    <div className="flow" role="list" aria-label="Project steps">
       {STEPS.map((step, i) => {
         const state = i === current ? "now" : hydrated && done[i] ? "done" : "todo";
         return (
-          <Link key={step.label} href={step.href} className={`flow__step flow__step--${state}`} aria-current={i === current ? "step" : undefined}>
+          <span key={step.label} className={`flow__step flow__step--${state}`} aria-current={i === current ? "step" : undefined}>
             <span className="flow__num">{state === "done" ? "✓" : i + 1}</span>
             <span className="flow__label">{step.label}</span>
             {i === 2 && linkSentAt && !replyAt && <span className="flow__badge">waiting</span>}
-          </Link>
+          </span>
         );
       })}
-    </nav>
+    </div>
   );
 }

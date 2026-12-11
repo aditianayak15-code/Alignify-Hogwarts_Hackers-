@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useProject } from "@/components/ProjectProvider";
 import { Icon } from "@/components/icons";
 import FlowSteps from "@/components/FlowSteps";
+import { joinChunks, peakLevel, resample, wavPieces } from "@/lib/wav";
 
 /* ---- the browser speech API, typed just enough ---- */
 
@@ -45,9 +46,9 @@ function recognitionCtor(): RecognitionCtor | null {
 
 /** Languages Chrome and Edge can transcribe. */
 const LANGS = [
-  { id: "en-IN", label: "English (India)" },
-  { id: "en-US", label: "English (US)" },
-  { id: "hi-IN", label: "हिन्दी (Hindi)" },
+  { id: "en-IN", label: "English or Hinglish (recommended)" },
+  { id: "hi-IN", label: "Mostly Hindi (हिन्दी)" },
+  { id: "en-US", label: "English (US accent)" },
   { id: "bn-IN", label: "বাংলা (Bengali)" },
   { id: "ta-IN", label: "தமிழ் (Tamil)" },
   { id: "te-IN", label: "తెలుగు (Telugu)" },
@@ -106,7 +107,7 @@ function bestAlternative(result: ArrayLike<SpeechAlternative> & { length: number
 
 export default function CapturePage() {
   const router = useRouter();
-  const { setMessage, requestAnalyze, message } = useProject();
+  const { setMessage, requestAnalyze, message, data, newProject } = useProject();
 
   const [supported, setSupported] = useState(true);
   const [recording, setRecording] = useState(false);
@@ -119,6 +120,22 @@ export default function CapturePage() {
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /* AI transcript: Gemini listens to the real audio and detects English, Hindi and Hinglish itself. */
+  const [aiTranscript, setAiTranscript] = useState(true);
+  /* How Hindi words are written: Roman letters (Hinglish) or Devanagari. */
+  const [script, setScript] = useState<"roman" | "native">("roman");
+  const [tidying, setTidying] = useState(false);
+  const [processing, setProcessing] = useState<string | null>(null);
+  const [tidyNote, setTidyNote] = useState<{ ok: boolean; text: string } | null>(null);
+  /* The other version of the text, so the user can switch back. */
+  const [otherVersion, setOtherVersion] = useState<{ text: string; label: string } | null>(null);
+  const transcriptRef = useRef("");
+  const processAfterStop = useRef(false);
+  /* Raw microphone samples of the current recording, for the AI transcript. */
+  const samplesRef = useRef<Float32Array[]>([]);
+  const sampleRateRef = useRef(48_000);
+  /* The text that was in the box before this recording started. */
+  const baseTextRef = useRef("");
 
   /* Text saved before this recording, plus finished phrases from this recording. */
   const committedRef = useRef("");
@@ -138,6 +155,133 @@ export default function CapturePage() {
   }, [lang]);
 
   useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+
+  /** Only when asked: translate the words into English, keeping the original to switch back. */
+  async function translateToEnglish() {
+    const raw = transcriptRef.current.trim();
+    if (raw.length < 3) return;
+    setTidying(true);
+    setTidyNote(null);
+    try {
+      const response = await fetch("/api/tidy", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: raw.slice(0, 6000), lang: langRef.current }),
+      });
+      const payload = (await response.json()) as { ok: boolean; text?: string; error?: string };
+      if (!payload.ok || !payload.text) {
+        setTidyNote({ ok: false, text: `Not translated. ${payload.error ?? "The AI could not translate it right now."}` });
+        return;
+      }
+      if (payload.text.trim() === raw) {
+        setTidyNote({ ok: true, text: "It is already in clear English." });
+        return;
+      }
+      setOtherVersion({ text: raw, label: "Show what I said" });
+      committedRef.current = payload.text;
+      sessionFinalRef.current = [];
+      setTranscript(payload.text);
+      setTidyNote({ ok: true, text: "Translated to English, as you asked. Numbers, names and vague words are kept." });
+    } catch {
+      setTidyNote({ ok: false, text: "Not translated. The server could not be reached." });
+    } finally {
+      setTidying(false);
+    }
+  }
+
+  function switchVersion() {
+    if (!otherVersion) return;
+    const current = transcriptRef.current;
+    const label = otherVersion.label;
+    const back =
+      label === "Show what I said"
+        ? "Show English translation"
+        : label === "Show English translation"
+          ? "Show what I said"
+          : label === "Show quick browser version"
+            ? "Show AI transcript"
+            : "Show quick browser version";
+    committedRef.current = otherVersion.text;
+    sessionFinalRef.current = [];
+    setTranscript(otherVersion.text);
+    setOtherVersion({ text: current, label: back });
+  }
+
+  /** Send the recorded audio to Gemini, which detects the languages and writes them as spoken. */
+  async function transcribeRecording() {
+    const chunks = samplesRef.current;
+    samplesRef.current = [];
+    if (chunks.length === 0) return;
+    const all = joinChunks(chunks);
+    if (all.length < sampleRateRef.current * 0.6) return;
+    if (peakLevel(all) < 0.01) {
+      setTidyNote({ ok: false, text: "The microphone did not pick up any speech. Check it is not muted and try again." });
+      return;
+    }
+    const pieces = wavPieces(resample(all, sampleRateRef.current));
+    const browserText = transcriptRef.current;
+    const texts: string[] = [];
+    const languages = new Set<string>();
+    try {
+      for (let i = 0; i < pieces.length; i += 1) {
+        setProcessing(
+          pieces.length > 1 ? `Writing the transcript, part ${i + 1} of ${pieces.length}…` : "Writing an accurate transcript…",
+        );
+        const response = await fetch(`/api/transcribe?script=${script}`, {
+          method: "POST",
+          headers: { "content-type": "audio/wav" },
+          body: pieces[i] as BodyInit,
+        });
+        const payload = (await response.json()) as { ok: boolean; text?: string; languages?: string[]; error?: string };
+        if (!payload.ok) {
+          setTidyNote({
+            ok: false,
+            text: `Kept the browser's live transcript. AI transcript not available: ${payload.error ?? "unknown error"}`,
+          });
+          return;
+        }
+        if (payload.text) texts.push(payload.text);
+        payload.languages?.forEach((l) => languages.add(l));
+      }
+      const aiText = texts.join(" ").trim();
+      if (!aiText) {
+        setTidyNote({ ok: false, text: "The AI heard no clear speech, so the browser's live transcript is kept." });
+        return;
+      }
+      const full = baseTextRef.current ? `${baseTextRef.current.trimEnd()} ${aiText}` : aiText;
+      committedRef.current = full;
+      sessionFinalRef.current = [];
+      setInterim("");
+      setTranscript(full);
+      if (browserText.trim() && browserText.trim() !== full.trim()) {
+        setOtherVersion({ text: browserText, label: "Show quick browser version" });
+      }
+      const heard = [...languages];
+      setTidyNote({
+        ok: true,
+        text: `AI transcript written as you spoke${heard.length ? ` (heard: ${heard.join(", ")})` : ""}. Nothing was translated.`,
+      });
+    } catch {
+      setTidyNote({ ok: false, text: "Kept the browser's live transcript. The AI transcript could not reach the server." });
+    } finally {
+      setProcessing(null);
+    }
+  }
+
+  /* After stop, wait for the browser's last words, then make the AI transcript. */
+  useEffect(() => {
+    if (recording || starting || !processAfterStop.current) return;
+    processAfterStop.current = false;
+    const timer = window.setTimeout(() => {
+      if (aiTranscript) void transcribeRecording();
+    }, 400);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, starting]);
+
+  useEffect(() => {
     const ok = Boolean(recognitionCtor());
     setSupported(ok);
     if (!window.isSecureContext) {
@@ -147,7 +291,9 @@ export default function CapturePage() {
     } else if ((navigator as unknown as { brave?: unknown }).brave) {
       setWarning("Brave blocks the speech service. Open this page in Chrome or Edge to record.");
     } else if (!ok) {
-      setWarning("This browser cannot turn speech into text. Use Chrome or Edge, or type the message below.");
+      setWarning(
+        "This browser has no live speech preview. You can still record: the AI writes the transcript when you stop. Chrome or Edge also show the words live.",
+      );
     }
   }, []);
 
@@ -216,7 +362,21 @@ export default function CapturePage() {
         audioRef.current = ctx;
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
-        ctx.createMediaStreamSource(stream).connect(analyser);
+        const source = ctx.createMediaStreamSource(stream);
+        source.connect(analyser);
+        /* Keep a copy of the sound for the AI transcript. */
+        sampleRateRef.current = ctx.sampleRate;
+        samplesRef.current = [];
+        const recorder = ctx.createScriptProcessor(4096, 1, 1);
+        const mute = ctx.createGain();
+        mute.gain.value = 0;
+        recorder.onaudioprocess = (event) => {
+          samplesRef.current.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+        };
+        source.connect(recorder);
+        recorder.connect(mute);
+        mute.connect(ctx.destination);
+        if (ctx.state === "suspended") void ctx.resume();
         const data = new Uint8Array(analyser.fftSize);
         const paint = (now: number) => {
           analyser.getByteTimeDomainData(data);
@@ -327,15 +487,18 @@ export default function CapturePage() {
 
   async function startRecording() {
     const Ctor = recognitionCtor();
-    if (!Ctor) {
-      setError("This browser cannot listen. Use Chrome or Edge, or type the message below.");
+    if (!Ctor && !aiTranscript) {
+      setError("This browser cannot listen live. Turn on the AI transcript, use Chrome or Edge, or type the message below.");
       return;
     }
 
     setError(null);
+    setTidyNote(null);
+    setOtherVersion(null);
     setStarting(true);
     /* Keep what is already in the box, so a second recording adds to it. */
     committedRef.current = transcript.trim();
+    baseTextRef.current = transcript.trim();
     sessionFinalRef.current = [];
     restarts.current = [];
     heardRef.current = false;
@@ -348,6 +511,12 @@ export default function CapturePage() {
     }
 
     keepAlive.current = true;
+    if (!Ctor) {
+      /* No live preview in this browser: record the sound only. */
+      setStarting(false);
+      setRecording(true);
+      return;
+    }
     try {
       startEngine(Ctor);
       setRecording(true);
@@ -367,6 +536,8 @@ export default function CapturePage() {
       setError("That is more than 5,000 characters. Please shorten it before the review.");
       return;
     }
+    /* Keep the current project safe: a new recording becomes its own project. */
+    if (data || message.trim()) newProject();
     setMessage(clean);
     requestAnalyze();
     router.push("/workspace");
@@ -393,8 +564,8 @@ export default function CapturePage() {
           <p className="eyebrow eyebrow--small">01 / Capture the message</p>
           <h1 className="section-title">Say it once. We keep the words.</h1>
           <p className="page-head__sub">
-            Record the client call, or type the message. The words fill the same review. Your browser turns
-            speech into text, and our server never receives the audio.
+            Record the client call in English, Hindi or Hinglish, or type the message. The words are written the way
+            you said them, and fill the same review.
           </p>
         </div>
         <div className="page-head__actions">
@@ -417,8 +588,15 @@ export default function CapturePage() {
               <button
                 type="button"
                 className={recording ? "rec__orb rec__orb--live" : "rec__orb"}
-                onClick={recording ? () => stopRecording() : startRecording}
-                disabled={starting || !supported}
+                onClick={
+                  recording
+                    ? () => {
+                        processAfterStop.current = true;
+                        stopRecording();
+                      }
+                    : startRecording
+                }
+                disabled={starting || Boolean(processing) || (!supported && !aiTranscript)}
                 aria-pressed={recording}
                 aria-label={recording ? "Stop recording" : "Start recording"}
               >
@@ -427,7 +605,15 @@ export default function CapturePage() {
             </div>
 
             <p className="rec__status" aria-live="polite">
-              {starting ? "Starting the microphone…" : recording ? "Listening…" : supported ? "Ready when you are" : "Typing only"}
+              {starting
+                ? "Starting the microphone…"
+                : recording
+                  ? "Listening…"
+                  : processing
+                    ? "Writing the transcript…"
+                    : supported || aiTranscript
+                      ? "Ready when you are"
+                      : "Typing only"}
             </p>
             <p className="rec__timer">{clock(seconds)}</p>
 
@@ -448,7 +634,7 @@ export default function CapturePage() {
 
           <div className="rec__bar">
             <label className="rec__lang">
-              <span>Language</span>
+              <span>{aiTranscript ? "Live words in" : "Language"}</span>
               <select value={lang} onChange={(event) => setLang(event.target.value)} disabled={recording || starting}>
                 {LANGS.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -457,6 +643,31 @@ export default function CapturePage() {
                 ))}
               </select>
             </label>
+            <label className="rec__toggle">
+              <input
+                type="checkbox"
+                checked={aiTranscript}
+                onChange={(event) => setAiTranscript(event.target.checked)}
+                disabled={recording || starting}
+              />
+              <span>
+                <b>Accurate AI transcript</b>
+                <small>Detects English, Hindi and Hinglish by itself. Never translates.</small>
+              </span>
+            </label>
+            {aiTranscript && (
+              <label className="rec__lang">
+                <span>Hindi words in</span>
+                <select
+                  value={script}
+                  onChange={(event) => setScript(event.target.value === "native" ? "native" : "roman")}
+                  disabled={recording || starting}
+                >
+                  <option value="roman">English letters (Hinglish)</option>
+                  <option value="native">Devanagari (हिन्दी)</option>
+                </select>
+              </label>
+            )}
             <span className={shown.length > 5000 ? "counter counter--bad" : "counter"}>
               {shown.length.toLocaleString()} / 5,000
             </span>
@@ -486,16 +697,35 @@ export default function CapturePage() {
                 setInterim("");
                 committedRef.current = event.target.value;
                 sessionFinalRef.current = [];
+                setOtherVersion(null);
               }}
               readOnly={recording}
               rows={8}
               maxLength={6000}
               spellCheck={!recording}
-              placeholder="The words appear here as you speak. Stop recording to edit them."
+              placeholder={supported ? "The words appear here as you speak. Stop recording to edit them." : "Your words appear here when you stop recording."}
               aria-label="Transcript"
             />
+            {(tidying || processing || tidyNote || otherVersion) && (
+              <div className={tidyNote && !tidyNote.ok && !processing ? "tidy tidy--warn" : "tidy"} role="status">
+                <span>{processing ?? (tidying ? "Translating to English…" : tidyNote?.text)}</span>
+                {!tidying && !processing && otherVersion && (
+                  <button type="button" className="link-btn" onClick={switchVersion}>
+                    {otherVersion.label}
+                  </button>
+                )}
+              </div>
+            )}
             <p className="rec__tip">
               Check names, numbers and dates before sending. Speech-to-text can mishear them.
+              {!recording && !tidying && !processing && shown.trim().length >= 3 && !otherVersion && (
+                <>
+                  {" "}
+                  <button type="button" className="link-btn" onClick={() => void translateToEnglish()}>
+                    Translate to English
+                  </button>
+                </>
+              )}
             </p>
             <div className="composer__foot">
               <button
@@ -506,6 +736,8 @@ export default function CapturePage() {
                   setInterim("");
                   committedRef.current = "";
                   sessionFinalRef.current = [];
+                  setOtherVersion(null);
+                  setTidyNote(null);
                 }}
                 disabled={recording}
               >
@@ -516,7 +748,7 @@ export default function CapturePage() {
                   type="button"
                   className="btn btn--primary"
                   onClick={sendToReview}
-                  disabled={shown.trim().length < 10}
+                  disabled={shown.trim().length < 10 || tidying || Boolean(processing)}
                 >
                   Send to review
                 </button>
@@ -568,23 +800,22 @@ export default function CapturePage() {
             </p>
             <p className="safety__line">
               <span className="safety__dot" aria-hidden="true" />
-              Your browser&apos;s speech service turns the audio into words. Our server and the AI never get the audio.
+              {aiTranscript
+                ? "With the AI transcript on, the recording is sent once to our server and Google Gemini to be written down. It is never saved."
+                : "With the AI transcript off, only your browser's speech service hears the audio. Our server never gets it."}
             </p>
             <p className="safety__line">
               <span className="safety__dot" aria-hidden="true" />
-              Only the words you send leave this page.
+              Nothing is stored on our server. Your projects stay in this browser.
             </p>
           </div>
 
-          {message.length > 0 && (
+          {(data || message.trim().length > 0) && (
             <div className="side__card capture-note">
-              <p className="brief__heading">A message is already loaded</p>
+              <p className="brief__heading">Your current project is safe</p>
               <p className="capture-note__text">
-                Sending these words replaces it. It is {message.length.toLocaleString()} characters long.
+                Sending this recording starts a new project. The one you have open stays in My projects.
               </p>
-              <Link className="btn btn--small btn--ghost btn--wide" href="/workspace">
-                Keep the old message
-              </Link>
             </div>
           )}
         </aside>

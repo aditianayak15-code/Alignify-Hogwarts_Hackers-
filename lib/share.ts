@@ -19,6 +19,10 @@ export interface ClientLinkPayload {
   v: 1;
   /** Project id on the developer's device. */
   p: string;
+  /** Link id, so the developer can revoke it. */
+  k?: string;
+  /** When the link stops working (ISO time). */
+  x?: string;
   /** Project name. */
   n: string;
   /** Developer's name (optional). */
@@ -39,6 +43,8 @@ export interface ClientAnswerItem {
 export interface ClientReplyPayload {
   v: 1;
   p: string;
+  /** The link this reply came from. */
+  k?: string;
   /** Client's name (optional). */
   c?: string;
   a: ClientAnswerItem[];
@@ -113,6 +119,57 @@ export function isClientReply(value: unknown): value is ClientReplyPayload {
   const v = value as ClientReplyPayload;
   return Boolean(v && v.v === 1 && typeof v.p === "string" && Array.isArray(v.a));
 }
+
+/** The final agreed version, sent to the client to review and confirm. */
+export interface AgreementLinkPayload {
+  v: 1;
+  t: "agr";
+  p: string;
+  k: string;
+  x: string;
+  /** Project name. */
+  n: string;
+  d?: string;
+  /** Version number. */
+  ver: number;
+  at: string;
+  items: Array<{ n: string; a: string }>;
+  open: Array<{ n: string; q: string }>;
+}
+
+/** The client's confirmation of an agreed version. */
+export interface AgreementConfirmPayload {
+  v: 1;
+  t: "conf";
+  p: string;
+  k: string;
+  ver: number;
+  /** Client's name. */
+  c?: string;
+  /** "yes" = confirmed, "question" = the client has a question first. */
+  r: "yes" | "question";
+  note?: string;
+  at: string;
+}
+
+export function isAgreementLink(value: unknown): value is AgreementLinkPayload {
+  const v = value as AgreementLinkPayload;
+  return Boolean(v && v.v === 1 && v.t === "agr" && typeof v.p === "string" && Array.isArray(v.items));
+}
+
+export function isAgreementConfirm(value: unknown): value is AgreementConfirmPayload {
+  const v = value as AgreementConfirmPayload;
+  return Boolean(v && v.v === 1 && v.t === "conf" && typeof v.p === "string" && typeof v.ver === "number");
+}
+
+/** True when a link's expiry time has passed. */
+export function isExpired(expiresAt?: string, now = Date.now()): boolean {
+  if (!expiresAt) return false;
+  const t = Date.parse(expiresAt);
+  return Number.isFinite(t) && now > t;
+}
+
+export const LINK_DAYS = 14;
 
 export function whatsappLink(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;

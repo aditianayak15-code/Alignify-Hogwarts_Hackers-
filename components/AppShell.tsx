@@ -1,50 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "./icons";
 import { useProject } from "./ProjectProvider";
 
+/** The one way to move between pages: the sidebar (a bottom bar on phones). */
 const PAGES: Array<{ href: string; label: string; short: string; icon: IconName }> = [
-  { href: "/", label: "Home", short: "Home", icon: "grid" },
+  { href: "/", label: "Dashboard", short: "Home", icon: "grid" },
   { href: "/projects", label: "My projects", short: "Projects", icon: "folder" },
-  { href: "/capture", label: "Voice capture", short: "Voice", icon: "mic" },
+  { href: "/capture", label: "Record the call", short: "Speak", icon: "mic" },
   { href: "/workspace", label: "Review the message", short: "Review", icon: "doc" },
   { href: "/ask", label: "Ask the client", short: "Ask", icon: "send" },
   { href: "/plan", label: "Plan and quote", short: "Plan", icon: "plan" },
   { href: "/brief", label: "Final brief", short: "Brief", icon: "brief" },
+  { href: "/changes", label: "Scope check", short: "Scope", icon: "shield" },
 ];
 
 /** Pages the client opens from a link: no developer tools around them. */
-const CLIENT_PAGES = ["/client"];
+const CLIENT_PAGES = ["/client", "/agreement"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { projectName, hydrated, data } = useProject();
+  const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
   const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
-
-  const index = Math.max(
-    0,
-    PAGES.findIndex((page) => page.href === pathname),
-  );
-  const prev = PAGES[(index - 1 + PAGES.length) % PAGES.length];
-  const next = PAGES[(index + 1) % PAGES.length];
-
-  /* Arrow keys move between pages, except while typing. */
-  useEffect(() => {
-    if (clientView) return;
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-      if (event.key === "ArrowLeft") router.push(prev.href);
-      if (event.key === "ArrowRight") router.push(next.href);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [next.href, prev.href, router, clientView]);
 
   if (clientView) {
     return (
@@ -66,9 +45,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app">
       <aside className="rail" aria-label="Pages">
-        <Link className="rail__mark" href="/" aria-label="Alignify home">
+        <span className="rail__mark" aria-hidden="true">
           A
-        </Link>
+        </span>
         <nav className="rail__group">
           {PAGES.map((page) => {
             const on = page.href === pathname;
@@ -92,27 +71,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="shell">
         <header className="topbar">
-          <Link className="brand" href="/">
+          <span className="brand">
             <span className="brand__word">Alignify</span>
             <span className="brand__tag">Clarity workspace</span>
-          </Link>
-          <nav className="site-nav" aria-label="Main">
-            {hydrated && data && (
-              <Link className="site-nav__project" href="/projects" title="Switch project">
-                <span className="site-nav__dot" aria-hidden="true" />
-                <span className="site-nav__pname">{projectName}</span>
-              </Link>
-            )}
-            <Link href="/projects">Projects</Link>
-            <Link href="/workspace">Review</Link>
-            <Link href="/ask">Ask client</Link>
-            <Link href="/brief">Brief</Link>
-            <Link className="site-nav__cta" href="/workspace">
-              Start <span aria-hidden="true">→</span>
-            </Link>
-          </nav>
+          </span>
+          {hydrated && data && (
+            <span className="topbar__project" title="The project you are working on">
+              <span className={closedAt ? "topbar__dot topbar__dot--closed" : "topbar__dot"} aria-hidden="true" />
+              <span className="topbar__pname">{projectName}</span>
+              {(archivedAt || closedAt) && <span className="topbar__closed">{archivedAt ? "Archived" : "Closed"}</span>}
+            </span>
+          )}
         </header>
 
+        {storageError && (
+          <p className="alert storage-alert" role="alert">
+            Your browser storage is full, so recent changes may not be saved. Go to My projects, download a backup, and archive
+            or delete old projects.
+          </p>
+        )}
         <div key={pathname} className="page-enter">
           {children}
         </div>
@@ -124,19 +101,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <p className="site-foot__note">Clear agreements. Considered work.</p>
           </div>
         </footer>
-      </div>
-
-      <div className="pager pager--left">
-        <Link className="pager__btn" href={prev.href} aria-label={`Previous page: ${prev.label}`}>
-          <Icon name="left" />
-          <span className="pager__tip">{prev.short}</span>
-        </Link>
-      </div>
-      <div className="pager pager--right">
-        <Link className="pager__btn" href={next.href} aria-label={`Next page: ${next.label}`}>
-          <Icon name="right" />
-          <span className="pager__tip">{next.short}</span>
-        </Link>
       </div>
     </div>
   );

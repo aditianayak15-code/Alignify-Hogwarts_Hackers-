@@ -7,20 +7,13 @@ import { useProject } from "@/components/ProjectProvider";
 import {
   codeFromText,
   decodePayload,
-  encodePayload,
   isClientReply,
+  isExpired,
   mailLink,
   whatsappLink,
-  type ClientLinkPayload,
   type ClientReplyPayload,
 } from "@/lib/share";
-
-const VERDICT_CLASS: Record<string, string> = {
-  Match: "verdict verdict--ok",
-  Partial: "verdict verdict--warn",
-  Conflict: "verdict verdict--bad",
-  "No clear answer": "verdict verdict--mute",
-};
+import { verdictLabel, VERDICT_CLASS } from "@/lib/verdicts";
 
 export default function AskPage() {
   const {
@@ -41,11 +34,14 @@ export default function AskPage() {
     developerName,
     setDeveloperName,
     linkSentAt,
-    markLinkSent,
+    createQuestionLink,
+    links,
+    revokeLink,
     replyAt,
     clientName,
     importReply,
     counts,
+    disputes,
   } = useProject();
 
   const openPoints = useMemo(() => {
@@ -97,23 +93,13 @@ export default function AskPage() {
 
   async function createLink() {
     if (!data || selected.length === 0) return;
-    const payload: ClientLinkPayload = {
-      v: 1,
-      p: projectId,
-      n: projectName.slice(0, 90),
-      d: developerName.trim().slice(0, 60) || undefined,
-      q: selected.map((point) => ({
-        i: point.id,
-        n: point.name,
-        t: point.question,
-        o: point.readings.slice(0, 2),
-      })),
-    };
-    const code = await encodePayload(payload);
-    const url = `${window.location.origin}/client#${code}`;
+    const url = await createQuestionLink(
+      selected.map((point) => ({ i: point.id, n: point.name, t: point.question, o: point.readings.slice(0, 2) })),
+    );
     setLink(url);
-    markLinkSent();
   }
+
+  const questionLinks = links.filter((l) => l.kind === "questions");
 
   const shareText = `Hi! Before I start on "${projectName}", could you answer ${selected.length} quick question${
     selected.length === 1 ? "" : "s"
@@ -133,13 +119,15 @@ export default function AskPage() {
     const result = await importReply(reply);
     setBusy(false);
     if (!result.ok) {
-      setImportNote({
-        ok: false,
-        text:
-          result.reason === "other-project"
-            ? "This reply belongs to a different project. Open that project in My projects, then paste it again."
-            : "Review the message first, then import the reply.",
-      });
+      const why: Record<string, string> = {
+        "other-project": "This reply belongs to a different project. Open that project in My projects, then paste it again.",
+        "no-review": "Review the message first, then import the reply.",
+        revoked: "This reply came from a link you revoked, so it was refused.",
+        expired: "This reply came from a link that had expired, so it was refused. Send the client a new link.",
+        duplicate: "These answers were already imported. Nothing changed.",
+        "unknown-link": "This reply does not come from a link created for this project, so it was refused.",
+      };
+      setImportNote({ ok: false, text: why[result.reason ?? "no-review"] });
       return;
     }
     setPasted("");
@@ -219,11 +207,16 @@ export default function AskPage() {
 
             <div className="ask__rows">
               {openPoints.map((point) => (
-                <div className="lockrow" key={point.id}>
+                <div className="lockrow" key={point.id} id={`ask-${point.id}`}>
                   <div className="lockrow__info">
                     <p className="lockrow__name">
                       {point.name}{" "}
                       <span className={point.label === "Missing" ? "pill pill--mute" : "pill pill--warn"}>{point.label}</span>
+                      {disputes?.items.some((d) => d.decisionId === point.id && d.resolveAt) && (
+                        <span className="pill pill--dispute" title="Answering this prevents a predicted dispute">
+                          Prevents a dispute
+                        </span>
+                      )}
                     </p>
                     <p className="lockrow__q">{point.question}</p>
                   </div>
@@ -293,7 +286,7 @@ export default function AskPage() {
                 type="button"
                 className="btn btn--primary"
                 onClick={createLink}
-                disabled={selected.length === 0}
+                disabled={selected.length === 0 || Boolean(link)}
               >
                 {link ? "Link ready ✓" : "Create the client link"}
               </button>
@@ -328,6 +321,45 @@ export default function AskPage() {
               <p className="ask__sub">A link was created earlier. Create a new one if you changed your answers or the list.</p>
             )}
           </section>
+
+          {questionLinks.length > 0 && (
+            <section className="ask__card ask__links">
+              <div className="ask__head">
+                <span className="ask__step">✓</span>
+                <div>
+                  <h2 className="ask__h2">Links you have sent</h2>
+                  <p className="ask__sub">
+                    Each link works for 14 days. Revoke a link if it was sent to the wrong person: answers from it will be
+                    refused. (The questions inside a link cannot be unsent, because nothing is stored on a server.)
+                  </p>
+                </div>
+              </div>
+              <ul className="linklist">
+                {[...questionLinks].reverse().map((l) => {
+                  const state = l.revokedAt ? "Revoked" : isExpired(l.expiresAt) ? "Expired" : "Active";
+                  return (
+                    <li key={l.id} className={`linklist__row linklist__row--${state.toLowerCase()}`}>
+                      <span className="linklist__state">{state}</span>
+                      <span className="linklist__meta">
+                        {l.questionIds?.length ?? 0} questions · sent{" "}
+                        {new Date(l.createdAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} ·{" "}
+                        {state === "Active"
+                          ? `works until ${new Date(l.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                          : state === "Revoked"
+                            ? "answers refused"
+                            : "no longer accepted"}
+                      </span>
+                      {state === "Active" && (
+                        <button type="button" className="link-btn link-btn--bad" onClick={() => revokeLink(l.id)}>
+                          Revoke
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           {/* ---------------- Step C ---------------- */}
           <section className="ask__card">
@@ -396,7 +428,11 @@ export default function AskPage() {
                         </p>
                       </div>
                       <div className="answer__foot">
-                        {result && <span className={VERDICT_CLASS[result.verdict] ?? "verdict"}>{result.verdict}</span>}
+                        {answer.undecided && !mine ? (
+                          <span className="verdict verdict--mute">Missing</span>
+                        ) : (
+                          result && <span className={VERDICT_CLASS[result.verdict] ?? "verdict"}>{verdictLabel(result.verdict)}</span>
+                        )}
                         {result && <span className="answer__reason">{result.reason}</span>}
                         {agreed ? (
                           <span className="answer__done">

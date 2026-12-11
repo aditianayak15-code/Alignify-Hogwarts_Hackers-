@@ -101,3 +101,9 @@ export const DECISIONS: Decision[] = [
     hint: "payment, booking, login, whatsapp, instagram, crm, forms",
   },
 ];
+
+/** Stable requirement ID shown to people, e.g. R-03. */
+export function reqId(id: string): string {
+  const i = DECISIONS.findIndex((d) => d.id === id);
+  return i >= 0 ? `R-${String(i + 1).padStart(2, "0")}` : id;
+}
