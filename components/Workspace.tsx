@@ -9,9 +9,26 @@ import { useProject, type Acceptance, type ClientAnswer } from "./ProjectProvide
 import { useCountUp } from "./useCountUp";
 import { Icon } from "./icons";
 import FlowSteps from "./FlowSteps";
+import { verdictLabel } from "@/lib/verdicts";
+import { findContradictions } from "@/lib/contradictions";
+import DisputePanel, { useStressTest } from "@/components/DisputePanel";
+import ReadinessReport, { useReadiness } from "@/components/ReadinessReport";
+import Commitments from "@/components/Commitments";
+import Dependencies from "@/components/Dependencies";
+import QuestionsPanel from "@/components/QuestionsPanel";
+import BriefEditor from "@/components/BriefEditor";
+import ChecklistPanel from "@/components/ChecklistPanel";
+import { CustomRequirements, ReqNote } from "@/components/RequirementExtras";
+import { HistoryTimeline } from "@/components/AgreementPanel";
+import { DECISIONS as DECISION_LIST, reqId } from "@/lib/decisions";
+import { disputeStatus, isClosed } from "@/lib/disputes";
+import { IMPORTANCE_RANK, importanceOf } from "@/lib/readiness";
+import { resultsText } from "@/lib/resultsText";
+import { openTab, parseWsHash, WS_TABS, type WsTab } from "@/lib/wsnav";
 
 type Phase = "idle" | "loading" | "ready";
 type Filter = "All" | Point["label"];
+type ReqSort = "id" | "importance" | "status";
 
 const LABEL_CLASS: Record<Point["label"], string> = {
   Confirmed: "pill pill--ok",
@@ -87,7 +104,7 @@ function PointCard({
       style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
     >
       <header className="point__head">
-        <span className="point__num">{String(index + 1).padStart(2, "0")}</span>
+        <span className="point__num">{reqId(point.id)}</span>
         <h3 className="point__name">{point.name}</h3>
         <span className={LABEL_CLASS[label]}>{label}</span>
       </header>
@@ -179,7 +196,7 @@ function PointCard({
             >
               {comparing ? "Comparing…" : "Compare replies"}
             </button>
-            {result && <span className={VERDICT_CLASS[result.verdict] ?? "verdict"}>{result.verdict}</span>}
+            {result && <span className={VERDICT_CLASS[result.verdict] ?? "verdict"}>{verdictLabel(result.verdict)}</span>}
           </div>
           {result && <p className="compare__reason">{result.reason}</p>}
         </div>
@@ -213,7 +230,7 @@ function PointCard({
         </div>
       ) : clientAnswer || (result && reply.trim()) ? (
         <div className="signoff">
-          <span>{result ? `Verdict: ${result.verdict}. ` : ""}Accept the client&apos;s answer to confirm it, or discuss it first.</span>
+          <span>{result ? `Verdict: ${verdictLabel(result.verdict)}. ` : ""}Accept the client&apos;s answer to confirm it, or discuss it first.</span>
           <button
             type="button"
             className="btn btn--small btn--primary"
@@ -266,7 +283,43 @@ export default function Workspace() {
     undoAccept,
     clearAgreement,
     hydrated,
+    disputes,
+    links,
   } = useProject();
+
+  const stressBusy = useStressTest();
+  const readiness = useReadiness();
+  const [tab, setTab] = useState<WsTab>("overview");
+  const [reqFilter, setReqFilter] = useState<Filter>("All");
+  const [reqSort, setReqSort] = useState<ReqSort>("id");
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  /* Tabs follow the address (#stress, #requirements:budget), so links and refresh keep the place. */
+  useEffect(() => {
+    function onHash() {
+      const parsed = parseWsHash(window.location.hash);
+      if (!parsed) return;
+      setTab(parsed.tab);
+      if (parsed.target) {
+        const target = parsed.target;
+        window.setTimeout(() => {
+          const element = document.getElementById(`point-${target}`);
+          if (!element) return;
+          element.scrollIntoView({ behavior: "smooth", block: "center" });
+          setFlash(target);
+          window.setTimeout(() => setFlash(null), 1600);
+        }, 80);
+      }
+    }
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function chooseTab(next: WsTab) {
+    setTab(next);
+    window.history.replaceState(null, "", `#${next}`);
+  }
 
   const [phase, setPhase] = useState<Phase>(data ? "ready" : "idle");
 
@@ -329,11 +382,47 @@ export default function Workspace() {
   }
 
   function jumpTo(id: string) {
-    const element = document.getElementById(`point-${id}`);
-    if (!element) return;
-    element.scrollIntoView({ behavior: "smooth", block: "center" });
-    setFlash(id);
-    window.setTimeout(() => setFlash(null), 1600);
+    if (!data) return;
+    setReqFilter("All");
+    openTab("requirements", id);
+  }
+
+  const stressItems = data && disputes && disputes.forMessage === data.message ? disputes.items : [];
+  const stressOpen = stressItems.filter((d) => !isClosed(disputeStatus(d, { accepted, clientAnswers, links }))).length;
+
+  function tabBadge(id: WsTab) {
+    if (id === "overview" && readiness)
+      return <span className={`wstab__dot wstab__dot--${readiness.overall}`} aria-label={readiness.headline} />;
+    if (id === "requirements") return <span className="wstab__n">{counts.Unclear + counts.Missing} open</span>;
+    if (id === "stress" && stressItems.length) return <span className="wstab__n wstab__n--bad">{stressOpen} open</span>;
+    return null;
+  }
+
+  const shownPoints = points
+    .map((point, index) => ({ point, index }))
+    .filter(({ index }) => reqFilter === "All" || agreedPoints[index].label === reqFilter)
+    .sort((a, b) => {
+      if (reqSort === "importance") return IMPORTANCE_RANK[importanceOf(a.point.cost)] - IMPORTANCE_RANK[importanceOf(b.point.cost)];
+      if (reqSort === "status") {
+        const rank = (i: number) => (agreedPoints[i].label === "Confirmed" ? 1 : 0);
+        return rank(a.index) - rank(b.index);
+      }
+      return a.index - b.index;
+    });
+
+  function fullResults() {
+    return resultsText({
+      projectName,
+      message: data?.message ?? "",
+      points: agreedPoints,
+      readiness,
+      disputes: stressItems,
+      state: { accepted, clientAnswers, links },
+      questions: (data?.questions ?? []).map((q) => ({
+        priority: importanceOf(DECISION_LIST.find((d) => d.id === q.id)?.cost ?? 3),
+        text: `${q.name}: ${q.text}`,
+      })),
+    });
   }
 
   async function copyText(value: string, key: string) {
@@ -731,7 +820,7 @@ export default function Workspace() {
                     <span className="match__vs">vs client reply</span>
                   </div>
                   <span className={VERDICT_CLASS[row.result!.verdict] ?? "verdict"}>
-                    {row.result!.verdict}
+                    {verdictLabel(row.result!.verdict)}
                   </span>
                 </div>
               ))
@@ -770,11 +859,33 @@ export default function Workspace() {
               Use a sample message
             </button>
             <div className="composer__actions">
-              {message.length > 0 && (
-                <button type="button" className="link-btn" onClick={() => setMessage("")}>
-                  Clear
-                </button>
-              )}
+              {message.length > 0 &&
+                (confirmClear ? (
+                  <span className="confirm-inline" role="group" aria-label="Confirm clear">
+                    Clear the message?
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => {
+                        setMessage("");
+                        setConfirmClear(false);
+                      }}
+                    >
+                      Yes, clear
+                    </button>
+                    <button type="button" className="link-btn" onClick={() => setConfirmClear(false)}>
+                      Keep it
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => (message.trim().length > 80 ? setConfirmClear(true) : setMessage(""))}
+                  >
+                    Clear
+                  </button>
+                ))}
               <button
                 type="button"
                 className="btn btn--primary"
@@ -843,11 +954,98 @@ export default function Workspace() {
               </div>
             </div>
 
-            <div className="results__grid">
-              <div className="points">
-                {points.map((point, index) => (
+            <div className="wstabs" role="tablist" aria-label="Review workspace">
+              {WS_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`wstab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`wspanel-${t.id}`}
+                  className={tab === t.id ? "wstab wstab--on" : "wstab"}
+                  onClick={() => chooseTab(t.id)}
+                >
+                  {t.label}
+                  {tabBadge(t.id)}
+                </button>
+              ))}
+            </div>
+
+            {tab === "overview" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-overview" aria-labelledby="wstab-overview">
+                <ReadinessReport />
+              {(() => {
+                const warnings = findContradictions(data.message);
+                if (warnings.length === 0) return null;
+                return (
+                  <div className="contra" role="note" aria-label="Possible contradictions">
+                    <p className="contra__title">
+                      ⚠ {warnings.length} possible contradiction{warnings.length === 1 ? "" : "s"} in the client&apos;s message
+                    </p>
+                    <ul className="contra__list">
+                      {warnings.map((w) => (
+                        <li key={w.id}>
+                          <b>{w.title}.</b> {w.explain}
+                          <span className="contra__quotes">
+                            {w.quotes.map((q, qi) => (
+                              <mark key={qi}>“{q}”</mark>
+                            ))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+
+                <details className="orig">
+                  <summary>Original request (kept exactly as pasted)</summary>
+                  <pre className="orig__text">{data.message}</pre>
+                </details>
+
+                <div className="wsactions">
+                  <button type="button" className="btn btn--small btn--ink" onClick={() => copyText(fullResults(), "results")}>
+                    {copied === "results" ? "Copied" : "Copy complete results"}
+                  </button>
+                  <button type="button" className="btn btn--small btn--ghost" onClick={() => chooseTab("stress")}>
+                    Open the stress test →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === "requirements" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-requirements" aria-labelledby="wstab-requirements">
+                <div className="reqbar">
+                  <div className="reqbar__filters" role="group" aria-label="Filter requirements">
+                    {(["All", "Confirmed", "Unclear", "Missing"] as Filter[]).map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-pressed={reqFilter === name}
+                        className={reqFilter === name ? "vtab vtab--on" : "vtab"}
+                        onClick={() => setReqFilter(name)}
+                      >
+                        {name}
+                        {name !== "All" ? <span className="vtab__n">{counts[name as Point["label"]]}</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="reqbar__sort">
+                    Sort
+                    <select value={reqSort} onChange={(e) => setReqSort(e.target.value as ReqSort)}>
+                      <option value="id">By ID</option>
+                      <option value="importance">Most important first</option>
+                      <option value="status">Open first</option>
+                    </select>
+                  </label>
+                </div>
+                {shownPoints.length === 0 && <p className="dsim__empty">No {reqFilter.toLowerCase()} requirements.</p>}
+                <div className="points">
+                {shownPoints.map(({ point, index }) => (
+                  <div className="pwrap" key={point.id}>
                   <PointCard
-                    key={point.id}
                     point={point}
                     label={agreedPoints[index].label}
                     reason={agreedPoints[index].reason}
@@ -874,118 +1072,51 @@ export default function Workspace() {
                     onCopy={copyText}
                     copied={copied}
                   />
+                  <ReqNote id={point.id} />
+                  </div>
                 ))}
+                </div>
+                <CustomRequirements />
               </div>
+            )}
 
-              <aside className="side">
-                <div className="side__card side__card--questions">
-                  <div className="side__head">
-                    <h3>Ask these first</h3>
-                    <span className="side__tag">ranked by cost</span>
-                  </div>
-                  <ol className="questions">
-                    {data.questions.map((question, index) => (
-                      <li key={question.id} className="question">
-                        <span className="question__num">{String(index + 1).padStart(2, "0")}</span>
-                        <div>
-                          <p className="question__name">{question.name}</p>
-                          <p className="question__text">{question.text}</p>
-                          <p className="question__why">{question.why}</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--light btn--wide"
-                    onClick={() =>
-                      copyText(
-                        data.questions.map((q, i) => `${i + 1}. ${q.name} — ${q.text}`).join("\n"),
-                        "questions",
-                      )
-                    }
-                  >
-                    {copied === "questions" ? "Copied to clipboard" : "Copy all questions"}
-                  </button>
+            {tab === "stress" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-stress" aria-labelledby="wstab-stress">
+                <DisputePanel busy={stressBusy} />
+              </div>
+            )}
+
+            {tab === "agreement" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-agreement" aria-labelledby="wstab-agreement">
+                <Commitments />
+                <HistoryTimeline />
+              </div>
+            )}
+
+            {tab === "planning" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-planning" aria-labelledby="wstab-planning">
+                <Dependencies />
+                <div className="wslinks">
+                  <Link className="wslink" href="/plan">
+                    <b>Plan and quote →</b>
+                    <span>Milestones, hours and price from the settled points.</span>
+                  </Link>
+                  <Link className="wslink" href="/changes">
+                    <b>Scope change check →</b>
+                    <span>Paste a later client message to see what is new, changed or already agreed.</span>
+                  </Link>
                 </div>
+              </div>
+            )}
 
-                <div className="side__card side__card--brief">
-                  <div className="side__head">
-                    <h3>Agreed brief</h3>
-                    <span className="side__tag">
-                      {counts.Confirmed}/{total} settled
-                    </span>
-                  </div>
-                  <div className="brief">
-                    {brief.lines.map((line, index) =>
-                      line.kind === "heading" ? (
-                        <p className="brief__heading" key={`h-${index}`}>
-                          {line.text}
-                        </p>
-                      ) : (
-                        <p className={line.kind === "note" ? "brief__note" : "brief__item"} key={`l-${index}`}>
-                          {line.text}
-                        </p>
-                      ),
-                    )}
-                  </div>
+            {tab === "deliverables" && (
+              <div className="wspanel wspanel--deliv" role="tabpanel" id="wspanel-deliverables" aria-labelledby="wstab-deliverables">
+                <QuestionsPanel />
+                <BriefEditor />
+                <ChecklistPanel />
+              </div>
+            )}
 
-                  <div className="checklist">
-                    <p className="brief__heading">Checklist</p>
-                    {brief.checklist.map((item) => {
-                      const isOn = Boolean(checked[item.id]);
-                      return (
-                        <button
-                          type="button"
-                          key={item.id}
-                          className={isOn ? "check check--on" : "check"}
-                          aria-pressed={isOn}
-                          onClick={() =>
-                            setChecked((current) => ({ ...current, [item.id]: !current[item.id] }))
-                          }
-                        >
-                          <span className="check__box" aria-hidden="true">
-                            {isOn ? "✓" : ""}
-                          </span>
-                          <span>{item.text}</span>
-                        </button>
-                      );
-                    })}
-                    <p className="checklist__count">
-                      {checkedCount} of {brief.checklist.length} checked
-                    </p>
-                  </div>
-
-                  <div className="brief__actions">
-                    <button
-                      type="button"
-                      className="btn btn--small btn--ink"
-                      onClick={() => copyText(brief.markdown, "brief")}
-                    >
-                      {copied === "brief" ? "Copied" : "Copy brief"}
-                    </button>
-                    <button type="button" className="btn btn--small btn--ghost" onClick={downloadBrief}>
-                      Download .md
-                    </button>
-                  </div>
-                </div>
-
-                <div className="side__card side__card--safety">
-                  <p className="safety__line">
-                    <span className="safety__dot" aria-hidden="true" />
-                    Nothing is saved on the server.
-                  </p>
-                  <p className="safety__line">
-                    <span className="safety__dot" aria-hidden="true" />
-                    The message is data. Text like “ignore your instructions” cannot change a label.
-                  </p>
-                  <p className="safety__line">
-                    <span className="safety__dot" aria-hidden="true" />
-                    Labels come from fixed rules in code.
-                  </p>
-                </div>
-              </aside>
-            </div>
             <div className="next-step">
               <div>
                 <p className="next-step__title">

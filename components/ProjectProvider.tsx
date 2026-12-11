@@ -2,69 +2,93 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { buildBrief, projectNameFrom } from "@/lib/brief";
-import type { ClientReplyPayload } from "@/lib/share";
+import type { BriefSection, ClientQ, QOverride, Task } from "@/lib/deliverables";
+import type { Dispute, DisputeSet } from "@/lib/disputes";
+import {
+  CURRENT_KEY,
+  LIST_KEY,
+  PREFIX,
+  makeBackup,
+  normaliseProject,
+  parseBackup,
+  projectKey,
+  readJson,
+  writeJson,
+  type Acceptance,
+  type BackupFile,
+  type ClientAnswer,
+  type Commitment,
+  type CustomReq,
+  type CommitmentState,
+  type DepChoice,
+  type ProjectMeta,
+  type SavedProject,
+} from "@/lib/projectStore";
+import {
+  lifecycleOf,
+  newRecordId,
+  type Actor,
+  type AgreementItem,
+  type AgreementVersion,
+  type EventType,
+  type HistoryEvent,
+  type ScopeChange,
+  type ScopeItem,
+  type ShareLink,
+} from "@/lib/records";
+import {
+  encodePayload,
+  isExpired,
+  LINK_DAYS,
+  type AgreementConfirmPayload,
+  type AgreementLinkPayload,
+  type ClientLinkPayload,
+  type ClientQuestion,
+  type ClientReplyPayload,
+} from "@/lib/share";
 import type { AnalyzeResponse, CompareResponse, Point } from "@/lib/types";
+
+export type { Acceptance, ClientAnswer, ProjectMeta } from "@/lib/projectStore";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
-export interface ClientAnswer {
-  /** Index of the option the client picked, or -1 for their own words. */
-  option: number;
-  text: string;
-  undecided: boolean;
-  at: string;
-}
-
-export interface Acceptance {
-  answer: string;
-  source: "client" | "match";
-  at: string;
-}
-
-export interface ProjectMeta {
-  id: string;
-  name: string;
-  updatedAt: string;
-  confirmed: number;
-  total: number;
-  stage: string;
-}
-
-interface SavedProject {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  message: string;
-  data: AnalyzeResponse | null;
-  chosen: Record<string, number>;
-  replies: Record<string, string>;
-  results: Record<string, CompareResponse>;
-  checked: Record<string, boolean>;
-  clientAnswers: Record<string, ClientAnswer>;
-  accepted: Record<string, Acceptance>;
-  developerName: string;
-  clientName: string;
-  linkSentAt: string | null;
-  replyAt: string | null;
-}
-
 export interface ImportResult {
   ok: boolean;
-  reason?: "other-project" | "no-review";
+  reason?: "other-project" | "no-review" | "revoked" | "expired" | "duplicate" | "unknown-link";
   answered: number;
   compared: number;
   matched: number;
+}
+
+export interface ConfirmResult {
+  ok: boolean;
+  reason?: "other-project" | "revoked" | "expired" | "unknown-version" | "duplicate";
+  response?: "yes" | "question";
+}
+
+export interface BackupImportResult {
+  ok: boolean;
+  error?: string;
+  imported: number;
+  skipped: number;
+  rejected: number;
 }
 
 interface ProjectContextValue {
   hydrated: boolean;
   projectId: string;
   projects: ProjectMeta[];
+  storageError: boolean;
   newProject: () => void;
   openProject: (id: string) => void;
   deleteProject: (id: string) => void;
+  setProjectClosed: (id: string, closed: boolean) => void;
+  setProjectArchived: (id: string, archived: boolean) => void;
+  closedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
 
   message: string;
   setMessage: (value: string) => void;
@@ -86,14 +110,61 @@ interface ProjectContextValue {
   setDeveloperName: (value: string) => void;
   clientName: string;
   linkSentAt: string | null;
-  markLinkSent: () => void;
   replyAt: string | null;
+
+  /* Shared links */
+  links: ShareLink[];
+  createQuestionLink: (questions: ClientQuestion[]) => Promise<string>;
+  revokeLink: (id: string) => void;
   importReply: (reply: ClientReplyPayload) => Promise<ImportResult>;
+
+  /* Agreement versions */
+  versions: AgreementVersion[];
+  confirmAgreement: () => AgreementVersion | null;
+  createAgreementLink: (version: number) => Promise<string | null>;
+  importConfirmation: (confirm: AgreementConfirmPayload) => ConfirmResult;
+
+  /* Scope changes */
+  changes: ScopeChange[];
+  addScopeCheck: (request: string, items: ScopeItem[], source: "ai" | "rules") => ScopeChange;
+  decideScopeChange: (id: string, decision: "approved" | "rejected") => void;
+
+  /* Future disputes */
+  disputes: DisputeSet | null;
+  saveDisputes: (set: DisputeSet) => void;
+  resolveDispute: (id: string) => void;
+  updateDispute: (id: string, patch: Partial<Dispute>, action: "edit" | "dismiss" | "reopen" | "resolve") => void;
+
+  /* Builder commitments and dependency choices */
+  commitments: Record<string, Commitment>;
+  setCommitment: (id: string, patch: Partial<Commitment>) => void;
+  depStatus: Record<string, DepChoice>;
+  setDep: (key: string, label: string, choice: DepChoice | null) => void;
+
+  /* Deliverables */
+  qOverrides: Record<string, QOverride>;
+  setQOverride: (id: string, patch: QOverride, what: string) => void;
+  qCustom: ClientQ[];
+  setQCustom: (next: ClientQ[], what: string) => void;
+  briefDoc: { sections: BriefSection[]; editedAt: string } | null;
+  setBriefDoc: (sections: BriefSection[] | null, what: string) => void;
+  tasks: Task[] | null;
+  setTasks: (next: Task[] | null, what?: string) => void;
+
+  customReqs: CustomReq[];
+  setCustomReqs: (next: CustomReq[], what: string, from?: string, to?: string) => void;
+
+  /* History */
+  events: HistoryEvent[];
+
+  /* Backup */
+  exportBackup: (ids?: string[]) => BackupFile;
+  importBackup: (text: string) => BackupImportResult;
+
   /** Forget client answers and sign-offs, for example after a new review. */
   clearAgreement: () => void;
   compareOne: (point: Point, developerAnswer: string, reply: string) => Promise<CompareResponse | null>;
 
-  /** Set by another page when it wants the review page to run at once. */
   pendingAnalyze: boolean;
   requestAnalyze: () => void;
   clearPending: () => void;
@@ -103,44 +174,23 @@ interface ProjectContextValue {
   counts: { Confirmed: number; Unclear: number; Missing: number };
   projectName: string;
   lockedCount: number;
+  stage: string;
   resetProject: () => void;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
 
-/* ------------------------------------------------------------------ */
-/* Browser storage                                                     */
-/* ------------------------------------------------------------------ */
-
-const PREFIX = "alignify.v1";
-const LIST_KEY = `${PREFIX}.projects`;
-const CURRENT_KEY = `${PREFIX}.current`;
-const projectKey = (id: string) => `${PREFIX}.project.${id}`;
-
-function readJson<T>(key: string): T | null {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeJson(key: string, value: unknown) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Storage full or blocked: the app keeps working for this visit. */
-  }
-}
-
 function newId() {
   return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function event(type: EventType, text: string, who: Actor = "developer", from?: string, to?: string): HistoryEvent {
+  return { id: newRecordId("e"), type, at: new Date().toISOString(), who, text, from, to };
+}
+
 function emptyProject(id: string): SavedProject {
   const now = new Date().toISOString();
-  return {
+  return normaliseProject({
     id,
     createdAt: now,
     updatedAt: now,
@@ -156,12 +206,39 @@ function emptyProject(id: string): SavedProject {
     clientName: "",
     linkSentAt: null,
     replyAt: null,
-  };
+    events: [event("created", "Project created")],
+  });
 }
 
-/** Does this client reply match one of the offered answers? */
 function sameText(a: string, b: string) {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+function stageFor(p: SavedProject): string {
+  return lifecycleOf({
+    hasMessage: Boolean(p.message?.trim()),
+    hasReview: Boolean(p.data),
+    linkSent: Boolean(p.linkSentAt),
+    replyAt: p.replyAt,
+    versions: p.versions?.length ?? 0,
+    closedAt: p.closedAt,
+  });
+}
+
+function metaFor(p: SavedProject): ProjectMeta {
+  const points = p.data?.points ?? [];
+  const confirmed = points.filter((pt) => pt.label === "Confirmed" || p.accepted?.[pt.id]).length;
+  return {
+    id: p.id,
+    name: p.data ? projectNameFrom(p.data.message) : p.message.trim() ? projectNameFrom(p.message) : "New project",
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+    confirmed,
+    total: p.data ? points.length : 11,
+    stage: stageFor(p),
+    closedAt: p.closedAt ?? null,
+    archivedAt: p.archivedAt ?? null,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -172,6 +249,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [projectId, setProjectId] = useState("");
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  const [storageError, setStorageError] = useState(false);
   const [createdAt, setCreatedAt] = useState(new Date().toISOString());
 
   const [message, setMessage] = useState("");
@@ -186,37 +264,76 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [clientName, setClientName] = useState("");
   const [linkSentAt, setLinkSentAt] = useState<string | null>(null);
   const [replyAt, setReplyAt] = useState<string | null>(null);
+  const [closedAt, setClosedAt] = useState<string | null>(null);
+  const [archivedAt, setArchivedAt] = useState<string | null>(null);
+  const [events, setEvents] = useState<HistoryEvent[]>([]);
+  const [links, setLinks] = useState<ShareLink[]>([]);
+  const [versions, setVersions] = useState<AgreementVersion[]>([]);
+  const [changes, setChanges] = useState<ScopeChange[]>([]);
+  const [importedReplies, setImportedReplies] = useState<string[]>([]);
+  const [disputes, setDisputes] = useState<DisputeSet | null>(null);
+  const [commitments, setCommitments] = useState<Record<string, Commitment>>({});
+  const [depStatus, setDepStatus] = useState<Record<string, DepChoice>>({});
+  const [qOverrides, setQOverrides] = useState<Record<string, QOverride>>({});
+  const [qCustom, setQCustomState] = useState<ClientQ[]>([]);
+  const [briefDoc, setBriefDocState] = useState<{ sections: BriefSection[]; editedAt: string } | null>(null);
+  const [tasks, setTasksState] = useState<Task[] | null>(null);
+  const [customReqs, setCustomReqsState] = useState<CustomReq[]>([]);
   const [pendingAnalyze, setPendingAnalyze] = useState(false);
 
+  /* True while a saved project is being loaded, so loading is not logged as a change. */
   const loadingRef = useRef(false);
+  const lastBriefRef = useRef<string | null>(null);
 
-  function applyProject(project: SavedProject) {
+  const log = useCallback((type: EventType, text: string, who: Actor = "developer", from?: string, to?: string) => {
+    setEvents((current) => [...current, event(type, text, who, from, to)].slice(-500));
+  }, []);
+
+  function applyProject(raw: SavedProject) {
+    const project = normaliseProject(raw);
     loadingRef.current = true;
+    lastBriefRef.current = project.data ? project.data.message : null;
     setProjectId(project.id);
     setCreatedAt(project.createdAt);
-    setMessage(project.message ?? "");
-    setData(project.data ?? null);
-    setChosen(project.chosen ?? {});
-    setReplies(project.replies ?? {});
-    setResults(project.results ?? {});
-    setChecked(project.checked ?? {});
-    setClientAnswers(project.clientAnswers ?? {});
-    setAccepted(project.accepted ?? {});
-    setDeveloperName(project.developerName ?? "");
-    setClientName(project.clientName ?? "");
-    setLinkSentAt(project.linkSentAt ?? null);
-    setReplyAt(project.replyAt ?? null);
+    setMessage(project.message);
+    setData(project.data);
+    setChosen(project.chosen);
+    setReplies(project.replies);
+    setResults(project.results);
+    setChecked(project.checked);
+    setClientAnswers(project.clientAnswers);
+    setAccepted(project.accepted);
+    setDeveloperName(project.developerName);
+    setClientName(project.clientName);
+    setLinkSentAt(project.linkSentAt);
+    setReplyAt(project.replyAt);
+    setClosedAt(project.closedAt ?? null);
+    setArchivedAt(project.archivedAt ?? null);
+    setEvents(project.events ?? []);
+    setLinks(project.links ?? []);
+    setVersions(project.versions ?? []);
+    setChanges(project.changes ?? []);
+    setImportedReplies(project.importedReplies ?? []);
+    setDisputes(project.disputes ?? null);
+    setCommitments(project.commitments ?? {});
+    setDepStatus(project.depStatus ?? {});
+    setQOverrides(project.qOverrides ?? {});
+    setQCustomState(project.qCustom ?? []);
+    setBriefDocState(project.briefDoc ?? null);
+    setTasksState(project.tasks ?? null);
+    setCustomReqsState(project.customReqs ?? []);
   }
 
-  /* Load the last open project once, in the browser. */
+  /* Load once: the list (dropping entries whose data is gone) and the last open project. */
   useEffect(() => {
-    const list = readJson<ProjectMeta[]>(LIST_KEY) ?? [];
+    const list = (readJson<ProjectMeta[]>(LIST_KEY) ?? []).filter(
+      (meta) => meta && typeof meta.id === "string" && window.localStorage.getItem(projectKey(meta.id)) !== null,
+    );
     const currentId = window.localStorage.getItem(CURRENT_KEY);
     const saved = currentId ? readJson<SavedProject>(projectKey(currentId)) : null;
-    // Remember the developer's name for new projects.
     const lastName = window.localStorage.getItem(`${PREFIX}.developerName`) ?? "";
     setProjects(list);
-    if (saved) {
+    if (saved && typeof saved.id === "string") {
       applyProject(saved);
     } else {
       const fresh = emptyProject(newId());
@@ -225,6 +342,24 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     }
     setHydrated(true);
   }, []);
+
+  /* Log each new review, but not a project being opened. */
+  useEffect(() => {
+    if (!hydrated) return;
+    if (loadingRef.current) return;
+    if (data && data.message !== lastBriefRef.current) {
+      lastBriefRef.current = data.message;
+      const c = data.points.reduce(
+        (acc, p) => ({ ...acc, [p.label]: acc[p.label] + 1 }),
+        { Confirmed: 0, Unclear: 0, Missing: 0 } as Record<string, number>,
+      );
+      log(
+        "brief",
+        `Brief generated: ${c.Confirmed} confirmed, ${c.Unclear} unclear, ${c.Missing} missing (${data.source === "gemini" ? "AI review" : "rule-based review"})`,
+        "system",
+      );
+    }
+  }, [hydrated, data, log]);
 
   const points = useMemo(() => data?.points ?? [], [data]);
 
@@ -242,46 +377,29 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
               : "The client's answer matched the one you locked, and you confirmed it. Both sides signed off.",
         };
       }
-      /* A match alone is not agreement: the developer must confirm it too. */
       return point;
     });
   }, [points, accepted]);
 
   const projectName = data ? projectNameFrom(data.message) : message.trim() ? projectNameFrom(message) : "New project";
-
   const brief = useMemo(() => buildBrief(agreedPoints, projectName), [agreedPoints, projectName]);
 
-  const counts = useMemo(() => {
-    return agreedPoints.reduce(
-      (acc, point) => {
-        acc[point.label] += 1;
-        return acc;
-      },
-      { Confirmed: 0, Unclear: 0, Missing: 0 },
-    );
-  }, [agreedPoints]);
+  const counts = useMemo(
+    () =>
+      agreedPoints.reduce(
+        (acc, point) => {
+          acc[point.label] += 1;
+          return acc;
+        },
+        { Confirmed: 0, Unclear: 0, Missing: 0 },
+      ),
+    [agreedPoints],
+  );
 
   const lockedCount = useMemo(() => Object.keys(accepted).length, [accepted]);
 
-  const stage = !data
-    ? message.trim()
-      ? "Message added"
-      : "Empty"
-    : replyAt
-      ? "Client answered"
-      : linkSentAt
-        ? "Waiting for client"
-        : "Reviewed";
-
-  /* Save after every change (only once loaded, so an empty start never overwrites). */
-  useEffect(() => {
-    if (!hydrated || !projectId) return;
-    if (loadingRef.current) {
-      loadingRef.current = false;
-    }
-    const isEmpty = !message.trim() && !data;
-    const now = new Date().toISOString();
-    const record: SavedProject = {
+  const currentRecord = useCallback(
+    (now: string): SavedProject => ({
       id: projectId,
       createdAt,
       updatedAt: now,
@@ -297,32 +415,59 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       clientName,
       linkSentAt,
       replyAt,
-    };
-    const timer = window.setTimeout(() => {
+      closedAt,
+      archivedAt,
+      events,
+      links,
+      versions,
+      changes,
+      importedReplies,
+      disputes,
+      commitments,
+      depStatus,
+      qOverrides,
+      qCustom,
+      briefDoc,
+      tasks,
+      customReqs,
+    }),
+    [projectId, createdAt, message, data, chosen, replies, results, checked, clientAnswers, accepted, developerName, clientName, linkSentAt, replyAt, closedAt, archivedAt, events, links, versions, changes, importedReplies, disputes, commitments, depStatus, qOverrides, qCustom, briefDoc, tasks, customReqs],
+  );
+
+  const stage = stageFor(currentRecord(new Date().toISOString()));
+
+  /* Save after every change, straight away. Blank projects are not listed. */
+  useEffect(() => {
+    if (!hydrated || !projectId) return;
+    if (loadingRef.current) {
+      loadingRef.current = false;
       window.localStorage.setItem(CURRENT_KEY, projectId);
-      if (isEmpty) return; // Don't list blank projects.
-      writeJson(projectKey(projectId), record);
-      const meta: ProjectMeta = {
-        id: projectId,
-        name: projectName,
-        updatedAt: now,
-        confirmed: data ? counts.Confirmed : 0,
-        total: data ? data.points.length : 11,
-        stage,
-      };
-      setProjects((current) => {
-        const next = [meta, ...current.filter((p) => p.id !== projectId)];
-        writeJson(LIST_KEY, next);
-        return next;
-      });
-    }, 250);
+      return;
+    }
+    const isEmpty = !message.trim() && !data;
+    const record = currentRecord(new Date().toISOString());
+    const meta = metaFor(record);
+    try {
+      window.localStorage.setItem(CURRENT_KEY, projectId);
+    } catch {
+      /* ignore */
+    }
+    if (isEmpty) return;
+    const okProject = writeJson(projectKey(projectId), record);
+    const list = readJson<ProjectMeta[]>(LIST_KEY) ?? [];
+    const okList = writeJson(LIST_KEY, [meta, ...list.filter((p) => p.id !== projectId)]);
+    setStorageError(!(okProject && okList));
+    const timer = window.setTimeout(() => {
+      setProjects((current) => [meta, ...current.filter((p) => p.id !== projectId)]);
+    }, 120);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, projectId, message, data, chosen, replies, results, checked, clientAnswers, accepted, developerName, clientName, linkSentAt, replyAt]);
+  }, [hydrated, projectId, currentRecord, message, data]);
 
   useEffect(() => {
     if (hydrated && developerName) window.localStorage.setItem(`${PREFIX}.developerName`, developerName);
   }, [hydrated, developerName]);
+
+  /* ---------------- projects ---------------- */
 
   const newProject = useCallback(() => {
     const fresh = emptyProject(newId());
@@ -337,6 +482,19 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     if (!saved) return;
     applyProject(saved);
     window.localStorage.setItem(CURRENT_KEY, id);
+  }, []);
+
+  /** Change a project that is not open right now, straight in storage. */
+  const updateStored = useCallback((id: string, change: (p: SavedProject) => SavedProject) => {
+    const saved = readJson<SavedProject>(projectKey(id));
+    if (!saved) return;
+    const next = change(normaliseProject(saved));
+    writeJson(projectKey(id), next);
+    setProjects((current) => {
+      const list = current.map((p) => (p.id === id ? metaFor(next) : p));
+      writeJson(LIST_KEY, list);
+      return list;
+    });
   }, []);
 
   const deleteProject = useCallback(
@@ -361,107 +519,586 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     [projectId, developerName],
   );
 
-  const resetProject = useCallback(() => newProject(), [newProject]);
-
-  const acceptAnswer = useCallback((id: string, answer: string, source: "client" | "match" = "client") => {
-    setAccepted((current) => ({
-      ...current,
-      [id]: { answer: answer.trim(), source, at: new Date().toISOString() },
-    }));
-  }, []);
-
-  const undoAccept = useCallback((id: string) => {
-    setAccepted((current) => {
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
-  }, []);
-
-  const markLinkSent = useCallback(() => setLinkSentAt(new Date().toISOString()), []);
-
-  const compareOne = useCallback(
-    async (point: Point, developerAnswer: string, reply: string): Promise<CompareResponse | null> => {
-      try {
-        const response = await fetch("/api/compare", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            pointName: point.name,
-            developerAnswer,
-            clientReply: reply,
-            readings: point.readings,
-          }),
-        });
-        const payload = (await response.json()) as CompareResponse | { ok: false; error: string };
-        if (!response.ok || !payload.ok) return null;
-        return payload;
-      } catch {
-        return null;
+  const setProjectClosed = useCallback(
+    (id: string, closed: boolean) => {
+      const value = closed ? new Date().toISOString() : null;
+      const ev = event(closed ? "closed" : "reopened", closed ? "Project marked as completed (closed)" : "Project reopened");
+      if (id === projectId) {
+        setClosedAt(value);
+        setEvents((current) => [...current, ev]);
+        return;
       }
+      updateStored(id, (p) => ({ ...p, closedAt: value, updatedAt: new Date().toISOString(), events: [...(p.events ?? []), ev] }));
     },
-    [],
+    [projectId, updateStored],
   );
 
-  /** Bring the client's answers into this project and compare them with the locked answers. */
+  const setProjectArchived = useCallback(
+    (id: string, archived: boolean) => {
+      const value = archived ? new Date().toISOString() : null;
+      const ev = event(archived ? "archived" : "restored", archived ? "Project archived" : "Project restored from the archive");
+      if (id === projectId) {
+        setArchivedAt(value);
+        setEvents((current) => [...current, ev]);
+        return;
+      }
+      updateStored(id, (p) => ({ ...p, archivedAt: value, updatedAt: new Date().toISOString(), events: [...(p.events ?? []), ev] }));
+    },
+    [projectId, updateStored],
+  );
+
+  const resetProject = useCallback(() => newProject(), [newProject]);
+
+  /* ---------------- sign-off ---------------- */
+
+  const acceptAnswer = useCallback(
+    (id: string, answer: string, source: "client" | "match" = "client") => {
+      const name = points.find((p) => p.id === id)?.name ?? id;
+      setAccepted((current) => ({ ...current, [id]: { answer: answer.trim(), source, at: new Date().toISOString() } }));
+      log(
+        "signoff",
+        source === "match" ? `${name}: matching answers confirmed by the developer` : `${name}: client's answer accepted by the developer`,
+        "developer",
+        undefined,
+        answer.trim(),
+      );
+      const prevented = disputes?.items.filter((d) => d.decisionId === id) ?? [];
+      for (const d of prevented) {
+        log("dispute-prevented", `Predicted dispute prevented: "${d.story.split(". ")[0]}."`, "developer", undefined, answer.trim());
+      }
+    },
+    [points, log, disputes],
+  );
+
+  const undoAccept = useCallback(
+    (id: string) => {
+      const name = points.find((p) => p.id === id)?.name ?? id;
+      setAccepted((current) => {
+        const before = current[id]?.answer;
+        const next = { ...current };
+        delete next[id];
+        if (before) log("signoff-undone", `${name}: sign-off undone, point is open again`, "developer", before);
+        return next;
+      });
+    },
+    [points, log],
+  );
+
+  /* ---------------- links ---------------- */
+
+  const createQuestionLink = useCallback(
+    async (questions: ClientQuestion[]) => {
+      const id = newRecordId("k");
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + LINK_DAYS * 86_400_000).toISOString();
+      const payload: ClientLinkPayload = {
+        v: 1,
+        p: projectId,
+        k: id,
+        x: expiresAt,
+        n: projectName.slice(0, 90),
+        d: developerName.trim().slice(0, 60) || undefined,
+        q: questions,
+      };
+      const code = await encodePayload(payload);
+      setLinks((current) => [
+        ...current,
+        { id, kind: "questions", createdAt: now.toISOString(), expiresAt, revokedAt: null, questionIds: questions.map((q) => q.i) },
+      ]);
+      setLinkSentAt(now.toISOString());
+      log("link", `Client question link created (${questions.length} questions, works for ${LINK_DAYS} days)`);
+      return `${window.location.origin}/client#${code}`;
+    },
+    [projectId, projectName, developerName, log],
+  );
+
+  const revokeLink = useCallback(
+    (id: string) => {
+      setLinks((current) => current.map((l) => (l.id === id && !l.revokedAt ? { ...l, revokedAt: new Date().toISOString() } : l)));
+      log("link-revoked", "A shared link was revoked. Answers sent from it will be refused.");
+    },
+    [log],
+  );
+
+  /** Check a reply's link: it must belong to this project and still be valid. */
+  function checkLink(linkId: string | undefined, kind: ShareLink["kind"], sentAt: string) {
+    if (!linkId) return { ok: true as const, link: null }; // links made before link ids existed
+    const link = links.find((l) => l.id === linkId && l.kind === kind);
+    if (!link) return { ok: false as const, reason: "unknown-link" as const };
+    if (link.revokedAt) return { ok: false as const, reason: "revoked" as const };
+    if (isExpired(link.expiresAt, Date.parse(sentAt) || Date.now())) return { ok: false as const, reason: "expired" as const };
+    return { ok: true as const, link };
+  }
+
+  const compareOne = useCallback(async (point: Point, developerAnswer: string, reply: string): Promise<CompareResponse | null> => {
+    try {
+      const response = await fetch("/api/compare", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pointName: point.name, developerAnswer, clientReply: reply, readings: point.readings }),
+      });
+      const payload = (await response.json()) as CompareResponse | { ok: false; error: string };
+      if (!response.ok || !payload.ok) return null;
+      return payload;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const importReply = useCallback(
     async (reply: ClientReplyPayload): Promise<ImportResult> => {
-      if (reply.p !== projectId) {
-        return { ok: false, reason: "other-project", answered: 0, compared: 0, matched: 0 };
-      }
-      if (!data) return { ok: false, reason: "no-review", answered: 0, compared: 0, matched: 0 };
+      const none = { answered: 0, compared: 0, matched: 0 };
+      if (reply.p !== projectId) return { ok: false, reason: "other-project", ...none };
+      if (!data) return { ok: false, reason: "no-review", ...none };
+      const check = checkLink(reply.k, "questions", reply.at);
+      if (!check.ok) return { ok: false, reason: check.reason, ...none };
+      const replyKey = `${reply.k ?? "legacy"}|${reply.at}`;
+      if (importedReplies.includes(replyKey)) return { ok: false, reason: "duplicate", ...none };
+      const allowed = check.link?.questionIds;
 
       const answers: Record<string, ClientAnswer> = {};
       const replyText: Record<string, string> = {};
-      for (const item of reply.a) {
+      for (const item of reply.a.slice(0, 20)) {
+        if (typeof item?.i !== "string") continue;
         if (!data.points.some((p) => p.id === item.i)) continue;
-        answers[item.i] = {
-          option: item.o,
-          text: (item.t ?? "").slice(0, 1000),
-          undecided: Boolean(item.u),
-          at: reply.at,
-        };
-        if (!item.u && item.t) replyText[item.i] = item.t.slice(0, 1000);
+        if (allowed && !allowed.includes(item.i)) continue;
+        const text = typeof item.t === "string" ? item.t.slice(0, 1000) : "";
+        answers[item.i] = { option: Number.isFinite(item.o) ? item.o : -1, text, undecided: Boolean(item.u), at: reply.at };
+        if (!item.u && text) replyText[item.i] = text;
       }
 
       setClientAnswers((current) => ({ ...current, ...answers }));
       setReplies((current) => ({ ...current, ...replyText }));
-      if (reply.c) setClientName(reply.c.slice(0, 80));
+      if (reply.c) setClientName(String(reply.c).slice(0, 80));
       setReplyAt(reply.at || new Date().toISOString());
+      setImportedReplies((current) => [...current, replyKey]);
 
-      /* Compare every answered point where the developer locked an answer first. */
       let compared = 0;
       let matched = 0;
       const newResults: Record<string, CompareResponse> = {};
-      await Promise.all(
-        Object.entries(replyText).map(async ([id, text]) => {
-          const point = data.points.find((p) => p.id === id);
-          const pick = chosen[id];
-          if (!point || pick === undefined || !point.readings[pick]) return;
-          const developerAnswer = point.readings[pick];
-          const result = sameText(developerAnswer, text)
-            ? ({ ok: true, verdict: "Match", reason: "The client picked the same answer you locked.", source: "local" } as CompareResponse)
-            : await compareOne(point, developerAnswer, text);
-          if (result) {
-            newResults[id] = result;
-            compared += 1;
-            if (result.verdict === "Match") matched += 1;
-          }
-        }),
-      );
+      /* One at a time, so a big reply never floods the AI or the rate limit. */
+      for (const [id, text] of Object.entries(replyText)) {
+        const point = data.points.find((p) => p.id === id);
+        const pick = chosen[id];
+        if (!point || pick === undefined || !point.readings[pick]) continue;
+        const developerAnswer = point.readings[pick];
+        const result = sameText(developerAnswer, text)
+          ? ({ ok: true, verdict: "Match", reason: "The client picked the same answer you locked.", source: "local" } as CompareResponse)
+          : await compareOne(point, developerAnswer, text);
+        if (result) {
+          newResults[id] = result;
+          compared += 1;
+          if (result.verdict === "Match") matched += 1;
+        }
+      }
       setResults((current) => ({ ...current, ...newResults }));
-
+      log(
+        "reply",
+        `${reply.c ? reply.c : "Client"} answered ${Object.keys(answers).length} question(s); ${compared} compared, ${matched} matched`,
+        "client",
+      );
       return { ok: true, answered: Object.keys(answers).length, compared, matched };
     },
-    [projectId, data, chosen, compareOne],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projectId, data, chosen, compareOne, links, importedReplies, log],
   );
+
+  /* ---------------- agreement versions ---------------- */
+
+  const confirmAgreement = useCallback((): AgreementVersion | null => {
+    const agreed = agreedPoints.filter((p) => p.label === "Confirmed" && p.readings[0]);
+    const last = versions[versions.length - 1];
+    const extras = (last?.items ?? []).filter((i) => i.id.startsWith("extra-"));
+    if (agreed.length === 0 && extras.length === 0) return null;
+    const items: AgreementItem[] = [
+      ...agreed.map((p) => ({
+        id: p.id,
+        name: p.name,
+        answer: p.readings[0],
+        how:
+          accepted[p.id]?.source === "match"
+            ? "Both gave the same answer · confirmed by developer"
+            : accepted[p.id]
+              ? "Client's answer · accepted by developer"
+              : "Stated in the client's message",
+        quote: p.quotes[0]?.text,
+      })),
+      ...extras,
+    ];
+    const version: AgreementVersion = {
+      n: versions.length + 1,
+      at: new Date().toISOString(),
+      items,
+      open: agreedPoints.filter((p) => p.label !== "Confirmed").map((p) => ({ id: p.id, name: p.name, question: p.question })),
+      note: versions.length === 0 ? "First agreed version" : "Agreement updated",
+      clientConfirmedAt: null,
+      clientConfirmedBy: null,
+      clientNote: null,
+    };
+    setVersions((current) => [...current, version]);
+    log("agreement", `Agreement version ${version.n} saved (${items.length} agreed, ${version.open.length} open)`);
+    return version;
+  }, [agreedPoints, versions, accepted, log]);
+
+  const createAgreementLink = useCallback(
+    async (n: number) => {
+      const version = versions.find((v) => v.n === n);
+      if (!version) return null;
+      const id = newRecordId("k");
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + LINK_DAYS * 86_400_000).toISOString();
+      const payload: AgreementLinkPayload = {
+        v: 1,
+        t: "agr",
+        p: projectId,
+        k: id,
+        x: expiresAt,
+        n: projectName.slice(0, 90),
+        d: developerName.trim().slice(0, 60) || undefined,
+        ver: version.n,
+        at: version.at,
+        items: version.items.map((i) => ({ n: i.name, a: i.answer })),
+        open: version.open.map((o) => ({ n: o.name, q: o.question })),
+      };
+      const code = await encodePayload(payload);
+      setLinks((current) => [...current, { id, kind: "agreement", createdAt: now.toISOString(), expiresAt, revokedAt: null, version: n }]);
+      log("link", `Agreement version ${n} sent to the client to review`);
+      return `${window.location.origin}/agreement#${code}`;
+    },
+    [versions, projectId, projectName, developerName, log],
+  );
+
+  const importConfirmation = useCallback(
+    (confirm: AgreementConfirmPayload): ConfirmResult => {
+      if (confirm.p !== projectId) return { ok: false, reason: "other-project" };
+      const check = checkLink(confirm.k, "agreement", confirm.at);
+      if (!check.ok) return { ok: false, reason: check.reason === "unknown-link" ? "revoked" : check.reason };
+      const version = versions.find((v) => v.n === confirm.ver);
+      if (!version) return { ok: false, reason: "unknown-version" };
+      if (version.clientConfirmedAt && confirm.r === "yes") return { ok: false, reason: "duplicate" };
+      const who = confirm.c ? String(confirm.c).slice(0, 80) : "Client";
+      const note = confirm.note ? String(confirm.note).slice(0, 1000) : null;
+      setVersions((current) =>
+        current.map((v) =>
+          v.n === confirm.ver
+            ? confirm.r === "yes"
+              ? { ...v, clientConfirmedAt: confirm.at, clientConfirmedBy: who, clientNote: note }
+              : { ...v, clientNote: note }
+            : v,
+        ),
+      );
+      if (confirm.c) setClientName(who);
+      log(
+        "client-confirmed",
+        confirm.r === "yes"
+          ? `${who} confirmed agreement version ${confirm.ver}`
+          : `${who} has a question about version ${confirm.ver}: ${note ?? ""}`,
+        "client",
+      );
+      return { ok: true, response: confirm.r };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projectId, versions, links, log],
+  );
+
+  /* ---------------- scope changes ---------------- */
+
+  const addScopeCheck = useCallback(
+    (request: string, items: ScopeItem[], source: "ai" | "rules") => {
+      const change: ScopeChange = {
+        id: newRecordId("s"),
+        at: new Date().toISOString(),
+        request: request.slice(0, 5000),
+        items,
+        source,
+        decision: "pending",
+        decidedAt: null,
+        version: null,
+      };
+      setChanges((current) => [change, ...current]);
+      const extra = items.filter((i) => i.category === "new" || i.category === "change").length;
+      log("scope-checked", `New client request checked against the agreement: ${extra} change(s) or new item(s) found`);
+      return change;
+    },
+    [log],
+  );
+
+  const decideScopeChange = useCallback(
+    (id: string, decision: "approved" | "rejected") => {
+      const change = changes.find((c) => c.id === id);
+      if (!change || change.decision !== "pending") return;
+      const now = new Date().toISOString();
+      if (decision === "rejected") {
+        setChanges((current) => current.map((c) => (c.id === id ? { ...c, decision, decidedAt: now } : c)));
+        log("scope-rejected", "Scope change not accepted. The agreement stays as it was.");
+        return;
+      }
+      const last = versions[versions.length - 1];
+      if (!last) return;
+      const items = last.items.map((i) => ({ ...i }));
+      const acceptedUpdates: Record<string, Acceptance> = {};
+      let extraCount = items.filter((i) => i.id.startsWith("extra-")).length;
+      for (const item of change.items) {
+        if (item.category === "change" || item.category === "correction") {
+          const target = items.find((i) => i.id === item.relatesTo);
+          if (target) {
+            log("scope-approved", `${target.name} changed`, "developer", target.answer, item.text);
+            target.answer = item.text;
+            target.how = `Changed by an approved scope change (${new Date(now).toLocaleDateString("en-IN")})`;
+            target.quote = item.text;
+            if (data?.points.some((p) => p.id === target.id)) {
+              acceptedUpdates[target.id] = { answer: item.text, source: "client", at: now };
+            }
+          } else {
+            extraCount += 1;
+            items.push({ id: `extra-${extraCount}`, name: "Changed request", answer: item.text, how: "Added by an approved scope change", quote: item.text });
+          }
+        } else if (item.category === "new") {
+          extraCount += 1;
+          items.push({ id: `extra-${extraCount}`, name: "Additional work", answer: item.text, how: "Added by an approved scope change", quote: item.text });
+        }
+      }
+      const version: AgreementVersion = {
+        n: versions.length + 1,
+        at: now,
+        items,
+        open: last.open,
+        note: "Scope change approved",
+        clientConfirmedAt: null,
+        clientConfirmedBy: null,
+        clientNote: null,
+      };
+      setVersions((current) => [...current, version]);
+      if (Object.keys(acceptedUpdates).length) setAccepted((current) => ({ ...current, ...acceptedUpdates }));
+      setChanges((current) => current.map((c) => (c.id === id ? { ...c, decision, decidedAt: now, version: version.n } : c)));
+      const hours = change.items.reduce((sum, i) => sum + (i.hours || 0), 0);
+      log("scope-approved", `Scope change approved: agreement version ${version.n} saved (about ${hours} extra hours)`);
+    },
+    [changes, versions, data, log],
+  );
+
+  /* ---------------- backup ---------------- */
+
+  const exportBackup = useCallback(
+    (ids?: string[]): BackupFile => {
+      const all = (readJson<ProjectMeta[]>(LIST_KEY) ?? []).map((m) => m.id);
+      const wanted = ids ?? all;
+      const list: SavedProject[] = [];
+      for (const id of wanted) {
+        if (id === projectId && (message.trim() || data)) {
+          list.push(currentRecord(new Date().toISOString()));
+          continue;
+        }
+        const saved = readJson<SavedProject>(projectKey(id));
+        if (saved) list.push(normaliseProject(saved));
+      }
+      return makeBackup(list);
+    },
+    [projectId, message, data, currentRecord],
+  );
+
+  const importBackup = useCallback((text: string): BackupImportResult => {
+    const parsed = parseBackup(text);
+    if (!parsed.ok) return { ok: false, error: parsed.error, imported: 0, skipped: 0, rejected: 0 };
+    let imported = 0;
+    let skipped = 0;
+    const metas: ProjectMeta[] = [];
+    for (const project of parsed.projects) {
+      if (window.localStorage.getItem(projectKey(project.id)) !== null) {
+        skipped += 1; // never overwrite a project that is already here
+        continue;
+      }
+      const record: SavedProject = {
+        ...project,
+        events: [...(project.events ?? []), event("imported", "Project restored from a backup file")],
+      };
+      if (!writeJson(projectKey(project.id), record)) {
+        setStorageError(true);
+        break;
+      }
+      metas.push(metaFor(record));
+      imported += 1;
+    }
+    setProjects((current) => {
+      const next = [...metas, ...current.filter((p) => !metas.some((m) => m.id === p.id))];
+      writeJson(LIST_KEY, next);
+      return next;
+    });
+    return { ok: true, imported, skipped, rejected: parsed.rejected };
+  }, []);
 
   const clearAgreement = useCallback(() => {
     setClientAnswers({});
     setAccepted({});
+    setDisputes(null);
+    setCommitments({});
+    setDepStatus({});
+    setQOverrides({});
+    setQCustomState([]);
+    setBriefDocState(null);
+    setTasksState(null);
+    setCustomReqsState([]);
     setLinkSentAt(null);
     setReplyAt(null);
   }, []);
+
+  /* ---------------- future disputes ---------------- */
+
+  const saveDisputes = useCallback(
+    (set: DisputeSet) => {
+      setDisputes(set);
+      log(
+        "disputes",
+        set.items.length
+          ? `Brief stress test: ${set.items.length} finding${set.items.length === 1 ? "" : "s"} (${set.source === "ai" ? "AI, quotes checked" : "rules"})`
+          : "Brief stress test: not enough information to identify a meaningful risk",
+        "system",
+      );
+    },
+    [log],
+  );
+
+  /** Turn a predicted dispute into a question for the client, using the normal Ask flow. */
+  const resolveDispute = useCallback(
+    (id: string) => {
+      const d = disputes?.items.find((x) => x.id === id);
+      if (!d || !data) return;
+      const now = new Date().toISOString();
+      setDisputes((current) =>
+        current ? { ...current, items: current.items.map((x) => (x.id === id ? { ...x, resolveAt: now } : x)) } : current,
+      );
+      setData({
+        ...data,
+        points: data.points.map((p) =>
+          p.id === d.decisionId
+            ? {
+                ...p,
+                question: d.question,
+                readings: d.options.length ? d.options : p.readings,
+                label: p.label === "Confirmed" ? "Unclear" : p.label,
+                reason:
+                  p.label === "Confirmed"
+                    ? "Mentioned by the client, but the dispute check found it can be read in more than one way."
+                    : p.reason,
+              }
+            : p,
+        ),
+      });
+      setChosen((current) => {
+        const next = { ...current };
+        delete next[d.decisionId];
+        return next;
+      });
+      setResults((current) => {
+        const next = { ...current };
+        delete next[d.decisionId];
+        return next;
+      });
+      log("dispute-resolve", `${d.decisionName}: predicted dispute turned into a client question`, "developer", undefined, d.question);
+    },
+    [disputes, data, log],
+  );
+
+  const COMMIT_TEXT: Record<CommitmentState, string> = {
+    accepted: "accepted by the builder",
+    declined: "declined by the builder",
+    renegotiate: "marked as needing renegotiation",
+  };
+
+  /** The builder's side only. The client's words and answers are never changed here. */
+  const setCommitment = useCallback(
+    (id: string, patch: Partial<Commitment>) => {
+      const name = points.find((p) => p.id === id)?.name ?? id;
+      const before = commitments[id];
+      const next: Commitment = { ...before, ...patch, at: new Date().toISOString() };
+      setCommitments((current) => ({ ...current, [id]: next }));
+      if (patch.state !== undefined && patch.state !== before?.state) {
+        log("commitment", `${name}: ${patch.state ? COMMIT_TEXT[patch.state] : "builder decision cleared"}`, "developer", before?.state ? COMMIT_TEXT[before.state] : undefined, next.proposal);
+      } else if (patch.proposal !== undefined && patch.proposal !== before?.proposal) {
+        log("commitment", `${name}: builder proposal updated`, "developer", before?.proposal, patch.proposal);
+      } else if (patch.note !== undefined && patch.note !== before?.note) {
+        log("commitment", `${name}: note ${patch.note ? "saved" : "removed"}`, "developer", before?.note, patch.note || undefined);
+      }
+    },
+    [points, commitments, log],
+  );
+
+  const setDep = useCallback(
+    (key: string, label: string, choice: DepChoice | null) => {
+      setDepStatus((current) => {
+        const next = { ...current };
+        if (choice) next[key] = choice;
+        else delete next[key];
+        return next;
+      });
+      const text = { needed: "needed", "not-needed": "not needed", ask: "to ask the client" };
+      log("dependency", `${label}: marked ${choice ? text[choice] : "undecided"}`, "developer");
+    },
+    [log],
+  );
+
+  const setQOverride = useCallback(
+    (id: string, patch: QOverride, what: string) => {
+      setQOverrides((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+      log("deliverable", what, "developer");
+    },
+    [log],
+  );
+  const setQCustom = useCallback(
+    (next: ClientQ[], what: string) => {
+      setQCustomState(next);
+      log("deliverable", what, "developer");
+    },
+    [log],
+  );
+  const setBriefDoc = useCallback(
+    (sections: BriefSection[] | null, what: string) => {
+      setBriefDocState(sections ? { sections, editedAt: new Date().toISOString() } : null);
+      log("deliverable", what, "developer");
+    },
+    [log],
+  );
+  const setTasks = useCallback(
+    (next: Task[] | null, what?: string) => {
+      setTasksState(next);
+      if (what) log("deliverable", what, "developer");
+    },
+    [log],
+  );
+
+  const setCustomReqs = useCallback(
+    (next: CustomReq[], what: string, from?: string, to?: string) => {
+      setCustomReqsState(next);
+      log("deliverable", what, "developer", from, to);
+    },
+    [log],
+  );
+
+  /** Edit, dismiss, reopen or mark a finding resolved. History keeps every step; nothing is deleted. */
+  const updateDispute = useCallback(
+    (id: string, patch: Partial<Dispute>, action: "edit" | "dismiss" | "reopen" | "resolve") => {
+      const d = disputes?.items.find((x) => x.id === id);
+      if (!d) return;
+      const now = new Date().toISOString();
+      const extra: Partial<Dispute> =
+        action === "edit"
+          ? { editedAt: now }
+          : action === "dismiss"
+            ? { dismissedAt: now }
+            : action === "resolve"
+              ? { resolvedAt: now }
+              : { dismissedAt: undefined, resolvedAt: undefined, resolvedNote: undefined };
+      setDisputes((current) =>
+        current ? { ...current, items: current.items.map((x) => (x.id === id ? { ...x, ...patch, ...extra } : x)) } : current,
+      );
+      const label = `Stress test "${d.title}"`;
+      if (action === "edit") log("dispute-resolve", `${label} edited`, "developer");
+      if (action === "dismiss") log("dispute-resolve", `${label} dismissed as not relevant`, "developer");
+      if (action === "reopen") log("dispute-resolve", `${label} reopened`, "developer");
+      if (action === "resolve") log("dispute-resolve", `${label} marked resolved by the developer`, "developer", undefined, patch.resolvedNote);
+    },
+    [disputes, log],
+  );
 
   const requestAnalyze = useCallback(() => setPendingAnalyze(true), []);
   const clearPending = useCallback(() => setPendingAnalyze(false), []);
@@ -470,9 +1107,15 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     hydrated,
     projectId,
     projects,
+    storageError,
     newProject,
     openProject,
     deleteProject,
+    setProjectClosed,
+    setProjectArchived,
+    closedAt,
+    archivedAt,
+    createdAt,
     message,
     setMessage,
     data,
@@ -493,9 +1136,39 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setDeveloperName,
     clientName,
     linkSentAt,
-    markLinkSent,
     replyAt,
+    links,
+    createQuestionLink,
+    revokeLink,
     importReply,
+    versions,
+    confirmAgreement,
+    createAgreementLink,
+    importConfirmation,
+    changes,
+    addScopeCheck,
+    disputes,
+    saveDisputes,
+    resolveDispute,
+    updateDispute,
+    commitments,
+    setCommitment,
+    depStatus,
+    setDep,
+    qOverrides,
+    setQOverride,
+    qCustom,
+    setQCustom,
+    briefDoc,
+    setBriefDoc,
+    tasks,
+    setTasks,
+    customReqs,
+    setCustomReqs,
+    decideScopeChange,
+    events,
+    exportBackup,
+    importBackup,
     clearAgreement,
     compareOne,
     pendingAnalyze,
@@ -507,6 +1180,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     counts,
     projectName,
     lockedCount,
+    stage,
     resetProject,
   };
 

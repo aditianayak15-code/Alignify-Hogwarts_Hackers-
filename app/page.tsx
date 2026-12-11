@@ -1,224 +1,228 @@
-import Link from "next/link";
-import { Icon } from "@/components/icons";
+"use client";
 
-const FEATURES: Array<{ href: string; icon: "mic" | "doc" | "split" | "plan"; title: string; text: string; tag: string }> = [
-  {
-    href: "/capture",
-    icon: "mic",
-    title: "Voice capture",
-    text: "Record the client call in the browser. The words become the message to review, and no audio is saved or sent to our server.",
-    tag: "New",
-  },
-  {
-    href: "/workspace",
-    icon: "doc",
-    title: "Decision board",
-    text: "Eleven decisions, each quoted, labelled and ranked by what a wrong guess costs.",
-    tag: "Core",
-  },
-  {
-    href: "/workspace",
-    icon: "split",
-    title: "Developer vs client",
-    text: "Keep your own reading private. Ask the client without showing it. Compare the two and get a fair verdict.",
-    tag: "Compare",
-  },
-  {
-    href: "/plan",
-    icon: "plan",
-    title: "Plan and quote guard",
-    text: "Turn settled points into a build order, an hours estimate and a price you can defend.",
-    tag: "New",
-  },
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useProject } from "@/components/ProjectProvider";
+import { statusOf } from "@/lib/records";
+
+const STEPS = [
+  { n: "01", title: "Speak or paste", text: "Record the client call or paste their message." },
+  { n: "02", title: "Review", text: "11 decisions marked confirmed, unclear or missing." },
+  { n: "03", title: "Ask the client", text: "One link. They answer on their phone." },
+  { n: "04", title: "Sign off", text: "Both sides confirm each answer." },
+  { n: "05", title: "Final brief", text: "Plan, quote and a PDF to sign." },
 ];
 
-export default function HomePage() {
+function when(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+/** A small picture of the product at work: message in, labels out, client answers, brief agreed. */
+function ProductPreview() {
   return (
-    <main className="home">
-      <section className="hero">
-        <div className="hero__copy rise">
+    <div className="pp" aria-label="Preview: Alignify reviewing a client message">
+      <div className="pp__window">
+        <div className="pp__bar">
+          <span className="pp__dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="pp__url">alignify · Review the message</span>
+        </div>
+
+        <div className="pp__body">
+          <div className="pp__msg">
+            <p className="pp__kicker">Client&apos;s message</p>
+            <p className="pp__quote">
+              “We need a website for our cafe. It should look <mark className="pp__hl pp__hl--warn">modern</mark>, be ready{" "}
+              <mark className="pp__hl pp__hl--warn">soon</mark>. Budget is <mark className="pp__hl pp__hl--ok">₹40,000</mark>.”
+            </p>
+          </div>
+
+          <ul className="pp__list">
+            <li>
+              <span className="pp__name">Budget</span>
+              <span className="pp__val">₹40,000</span>
+              <span className="pp__pill pp__pill--ok">Confirmed</span>
+            </li>
+            <li>
+              <span className="pp__name">Deadline</span>
+              <span className="pp__val">“soon”</span>
+              <span className="pp__pill pp__pill--warn">Unclear</span>
+            </li>
+            <li>
+              <span className="pp__name">Look and feel</span>
+              <span className="pp__val">“modern”</span>
+              <span className="pp__pill pp__pill--warn">Unclear</span>
+            </li>
+            <li>
+              <span className="pp__name">Revisions</span>
+              <span className="pp__val">not said</span>
+              <span className="pp__pill pp__pill--bad">Missing</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="pp__phone" aria-hidden="true">
+        <p className="pp__phone-top">Client · on their phone</p>
+        <p className="pp__phone-q">When should the site go live?</p>
+        <span className="pp__opt pp__opt--on">By 15 March</span>
+        <span className="pp__opt">Neither, I&apos;ll write my own</span>
+        <span className="pp__opt pp__opt--later">Not decided yet</span>
+      </div>
+
+      <div className="pp__brief" aria-hidden="true">
+        <span className="pp__stamp">✓</span>
+        <div>
+          <p className="pp__brief-title">Agreed brief</p>
+          <p className="pp__brief-sub">Deadline: 15 March · signed by both</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const { hydrated, projects, newProject, openProject } = useProject();
+
+  const active = projects.filter((p) => statusOf(p) === "Open");
+  const closed = projects.filter((p) => statusOf(p) === "Closed");
+  const agreed = projects.filter((p) => statusOf(p) !== "Archived").reduce((sum, p) => sum + p.confirmed, 0);
+  const waiting = active.filter((p) => p.stage === "Clarification").length;
+  const recent = [...active, ...closed]
+    .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
+    .slice(0, 4);
+
+  function startNew(href: string) {
+    newProject();
+    router.push(href);
+  }
+
+  return (
+    <main className="home2">
+      <section className="home2__hero">
+        <div className="home2__copy rise">
           <p className="eyebrow">
             <span className="eyebrow__dot" aria-hidden="true" />
-            Project clarity workspace
+            For freelancers, agencies and their clients
           </p>
           <h1 className="hero__title">
             Settle it <em>before</em> you build it.
           </h1>
-          <p className="stage__lede">
-            A client message looks simple until you quote a price. Alignify marks every decision as
-            confirmed, unclear or missing, keeps the exact words, and shows what to ask first.
+          <p className="home2__lede">
+            Turn a vague client message into a brief you both sign. Alignify finds what is clear, unclear or missing,
+            asks the client with one link, and keeps only what you both agree.
           </p>
-          <div className="stage__actions">
-            <Link className="btn btn--primary" href="/workspace">
-              Review a message
-            </Link>
-            <Link className="btn btn--ghost" href="/capture">
-              Record the call
-            </Link>
-          </div>
-          <ul className="stage__meta">
-            <li>11 decisions checked</li>
-            <li>Voice or text</li>
-            <li>1 agreed brief</li>
+          <ul className="home2__features" aria-label="What Alignify offers">
+            <li>Voice in English, Hindi and Hinglish</li>
+            <li>11 decisions checked, with proof</li>
+            <li>Client answers by one link</li>
+            <li>Signed brief and quote as PDF</li>
           </ul>
-        </div>
-
-        <div className="hero__figure rise" style={{ animationDelay: "90ms" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="hero__img hero__img--brief"
-            src="/hero-brief.svg"
-            alt="A client message and a developer's plan meeting in one agreed brief, with confirmed, unclear and missing points"
-          />
-          <span className="hero__chip hero__chip--ok">
-            <b>4</b> confirmed
-          </span>
-          <span className="hero__chip hero__chip--warn">
-            <b>4</b> unclear
-          </span>
-          <span className="hero__chip hero__chip--bad">
-            <b>3</b> missing
-          </span>
-        </div>
-      </section>
-
-      <section className="states" aria-label="The three labels">
-        <article className="state-card state-card--ok">
-          <span className="pill pill--ok">Confirmed</span>
-          <h2>One clear answer</h2>
-          <p>One reading fits the words, and a real quote backs it. This goes into the brief.</p>
-        </article>
-        <article className="state-card state-card--warn">
-          <span className="pill pill--warn">Unclear</span>
-          <h2>Two readings fit</h2>
-          <p>The words allow more than one answer. You lock the one you mean, then check it.</p>
-        </article>
-        <article className="state-card state-card--bad">
-          <span className="pill pill--mute">Missing</span>
-          <h2>No words at all</h2>
-          <p>Nothing is assumed. The point becomes a question, ranked by what a guess would cost.</p>
-        </article>
-      </section>
-
-      <section className="features">
-        <div className="features__head">
-          <div>
-            <p className="eyebrow eyebrow--small">Four tools, one thread</p>
-            <h2 className="section-title">A hard job, made small steps.</h2>
+          <div className="home2__actions">
+            <button type="button" className="btn btn--primary" onClick={() => startNew("/workspace")}>
+              Start a new project
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => startNew("/capture")}>
+              Record a client call
+            </button>
           </div>
-          <p className="features__sub">
-            Each page does one part of the work, and the message follows you between them. No account,
-            no setup, no stored data.
-          </p>
         </div>
-        <div className="feature-grid">
-          {FEATURES.map((feature) => (
-            <Link className="feature" href={feature.href} key={feature.title}>
-              <span className="feature__top">
-                <span className="feature__icon">
-                  <Icon name={feature.icon} />
-                </span>
-                <span className="feature__tag">{feature.tag}</span>
-              </span>
-              <h3>{feature.title}</h3>
-              <p>{feature.text}</p>
-              <span className="feature__go">
-                Open <span aria-hidden="true">→</span>
-              </span>
-            </Link>
-          ))}
+
+        <div className="home2__figure rise" style={{ animationDelay: "90ms" }}>
+          <ProductPreview />
         </div>
       </section>
 
-      <section className="how">
-        <div className="how__inner">
-          <div className="how__head">
-            <div>
-              <p className="eyebrow eyebrow--small eyebrow--light">How it works</p>
-              <h2 className="section-title section-title--light">Four steps, no guesses.</h2>
+      <section className="home2__grid">
+        <div className="dash">
+          <div className="dash__head">
+            <h2 className="dash__title">Your dashboard</h2>
+            <Link className="link-btn" href="/projects">
+              All projects
+            </Link>
+          </div>
+
+          <div className="dash__stats">
+            <div className="dash__stat">
+              <b>{hydrated ? active.length : "–"}</b>
+              <span>Open projects</span>
             </div>
-            <Link className="btn btn--light" href="/workspace">
-              Open the workspace
-            </Link>
+            <div className="dash__stat">
+              <b>{hydrated ? waiting : "–"}</b>
+              <span>Waiting for client</span>
+            </div>
+            <div className="dash__stat">
+              <b>{hydrated ? agreed : "–"}</b>
+              <span>Decisions agreed</span>
+            </div>
+            <div className="dash__stat">
+              <b>{hydrated ? closed.length : "–"}</b>
+              <span>Closed</span>
+            </div>
           </div>
-          <div className="how__steps">
-            {[
-              {
-                n: "01",
-                title: "Capture",
-                text: "Type the message, or record the call and read the live transcript.",
-              },
-              {
-                n: "02",
-                title: "Analyse",
-                text: "Eleven decisions are checked. Real quotes are kept, missing points are added.",
-              },
-              {
-                n: "03",
-                title: "Compare",
-                text: "Lock one reading, then compare the client's reply. The verdict is fair and fast.",
-              },
-              {
-                n: "04",
-                title: "Plan",
-                text: "The brief and the plan use confirmed details only, and say “to be confirmed” elsewhere.",
-              },
-            ].map((step) => (
-              <div className="how__step" key={step.n}>
-                <span className="how__num">{step.n}</span>
-                <h3>{step.title}</h3>
-                <p>{step.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      <section className="trust">
-        <div className="trust__inner">
-          <div>
-            <p className="eyebrow eyebrow--small">Privacy and limits</p>
-            <h2 className="section-title">Small server, few promises, all kept.</h2>
-            <p className="trust__text">
-              The Gemini key stays on the server, so the browser and the room never see it. Long
-              messages are refused, each visitor gets a set number of calls a minute, and a slow AI
-              never freezes the page: after about twenty seconds and one retry, the backup takes over.
-            </p>
-            <p className="trust__text">
-              Voice is turned into text by your browser's speech service. Our server never receives or saves audio, only the words you send.
-            </p>
-          </div>
-          <div className="trust__table">
-            {[
-              ["Message limit", "5,000 characters"],
-              ["Rate limit", "12 calls a minute per visitor"],
-              ["AI wait", "20 seconds, one retry"],
-              ["Voice", "Never sent to our server"],
-              ["Storage", "None"],
-              ["Labels", "Fixed rules in code"],
-            ].map(([key, value]) => (
-              <div className="trust__row" key={key}>
-                <span>{key}</span>
-                <span>{value}</span>
-              </div>
-            ))}
-          </div>
+          {hydrated && recent.length === 0 ? (
+            <div className="dash__empty">
+              <p>No projects yet. Start with the client&apos;s message, typed or spoken.</p>
+              <button type="button" className="btn btn--small btn--primary" onClick={() => startNew("/workspace")}>
+                Start your first project
+              </button>
+            </div>
+          ) : (
+            <ul className="dash__list">
+              {recent.map((project) => {
+                const percent = project.total ? Math.round((project.confirmed / project.total) * 100) : 0;
+                return (
+                  <li key={project.id} className={project.closedAt ? "dash__row dash__row--closed" : "dash__row"}>
+                    <div className="dash__info">
+                      <p className="dash__name">{project.name}</p>
+                      <p className="dash__meta">
+                        <span className={project.closedAt ? "dash__status dash__status--closed" : "dash__status"}>
+                          {project.closedAt ? "Completed" : project.stage}
+                        </span>
+                        · {project.confirmed}/{project.total} agreed · {when(project.updatedAt)}
+                      </p>
+                    </div>
+                    <div className="dash__bar" aria-hidden="true">
+                      <i style={{ width: `${percent}%` }} />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--small btn--ghost"
+                      onClick={() => {
+                        openProject(project.id);
+                        router.push(project.closedAt ? "/brief" : "/workspace");
+                      }}
+                    >
+                      Open
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-      </section>
 
-      <section className="band">
-        <div className="band__inner">
-          <p className="eyebrow eyebrow--small eyebrow--light">Start where you are</p>
-          <h2 className="band__title">One message. One clear brief.</h2>
-          <div className="band__actions">
-            <Link className="btn btn--light" href="/capture">
-              Record the client call
-            </Link>
-            <Link className="btn btn--primary" href="/workspace">
-              Paste the message
-            </Link>
-          </div>
-        </div>
+        <aside className="steps-card" aria-label="How Alignify works">
+          <p className="steps-card__kicker">How it works</p>
+          <ol className="steps-card__list">
+            {STEPS.map((step) => (
+              <li key={step.n}>
+                <span className="steps-card__n">{step.n}</span>
+                <div>
+                  <p className="steps-card__title">{step.title}</p>
+                  <p className="steps-card__text">{step.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </aside>
       </section>
     </main>
   );

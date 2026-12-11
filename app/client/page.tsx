@@ -5,6 +5,7 @@ import {
   decodePayload,
   encodePayload,
   isClientLink,
+  isExpired,
   whatsappLink,
   type ClientAnswerItem,
   type ClientLinkPayload,
@@ -18,6 +19,7 @@ const OWN = -1;
 export default function ClientPage() {
   const [payload, setPayload] = useState<ClientLinkPayload | null>(null);
   const [broken, setBroken] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [name, setName] = useState("");
   const [draft, setDraft] = useState<Draft>({});
   const [agree, setAgree] = useState(false);
@@ -39,6 +41,7 @@ export default function ClientPage() {
         return;
       }
       setPayload(data);
+      if (isExpired(data.x)) setExpired(true);
       try {
         const saved = JSON.parse(window.localStorage.getItem(`alignify.client.${data.p}`) ?? "null") as {
           name: string;
@@ -97,6 +100,7 @@ export default function ClientPage() {
     const reply: ClientReplyPayload = {
       v: 1,
       p: payload.p,
+      k: payload.k,
       c: name.trim().slice(0, 60) || undefined,
       a: answers,
       at: new Date().toISOString(),
@@ -128,6 +132,20 @@ export default function ClientPage() {
           <h1 className="cpage__title">This link is not complete.</h1>
           <p className="cpage__text">
             Please ask the person who sent it to share the whole link again. Some apps cut long links.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (payload && expired) {
+    return (
+      <main className="cpage">
+        <div className="cpage__card">
+          <h1 className="cpage__title">This link has expired.</h1>
+          <p className="cpage__text">
+            Links work for 14 days. Please ask {payload.d || "the person who sent it"} for a new link to answer the questions
+            about “{payload.n}”.
           </p>
         </div>
       </main>

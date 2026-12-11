@@ -110,7 +110,10 @@ function classify(status: number, detail: string): GeminiProblem {
   return "network";
 }
 
-async function requestOnce(model: string, system: string, prompt: string, timeoutMs: number): Promise<string> {
+/** One part of a Gemini request: text, or inline media such as a WAV recording. */
+export type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+
+async function requestOnce(model: string, system: string, parts: GeminiPart[], timeoutMs: number): Promise<string> {
   const key = geminiKey().value;
   if (!key) throw new GeminiError("no-key", "no key");
 
@@ -126,7 +129,7 @@ async function requestOnce(model: string, system: string, prompt: string, timeou
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          contents: [{ role: "user", parts }],
           generationConfig: {
             temperature: 0.2,
             maxOutputTokens: 8192,
@@ -184,6 +187,11 @@ async function requestOnce(model: string, system: string, prompt: string, timeou
  * Stops at once when the key itself is wrong, because no model will accept it.
  */
 export async function askGemini(system: string, prompt: string): Promise<string> {
+  return askGeminiParts(system, [{ text: prompt }]);
+}
+
+/** Like askGemini, but with any parts (for example audio plus instructions). */
+export async function askGeminiParts(system: string, parts: GeminiPart[], timeoutMs = TIMEOUT_MS): Promise<string> {
   if (!geminiConfigured()) {
     lastProblem = { kind: "no-key", detail: "GEMINI_API_KEY not found", at: new Date().toISOString() };
     throw new GeminiError("no-key", "no key");
@@ -196,7 +204,7 @@ export async function askGemini(system: string, prompt: string): Promise<string>
     const left = TOTAL_BUDGET_MS - (Date.now() - started);
     if (left < 4_000) break;
     try {
-      const text = await requestOnce(model, system, prompt, Math.min(TIMEOUT_MS, left));
+      const text = await requestOnce(model, system, parts, Math.min(timeoutMs, left));
       lastProblem = null;
       return text;
     } catch (error) {

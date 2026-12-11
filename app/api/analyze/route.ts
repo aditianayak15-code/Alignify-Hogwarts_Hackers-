@@ -26,7 +26,7 @@ interface RawReply {
 }
 
 export async function POST(request: Request) {
-  if (!allowRequest(visitorKey(request))) {
+  if (!allowRequest(`analyze:${visitorKey(request)}`, 12)) {
     return fail("You reached the limit for this minute. Please wait a moment.", 429);
   }
 

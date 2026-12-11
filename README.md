@@ -11,7 +11,7 @@ Clients rarely send a complete brief. A message like *"We need a modern website,
 
 Alignify guides you through five steps, shown at the top of every page.
 
-1. **Add the message.** Paste the client's message, or record the call. Voice works in Chrome and Edge in English and 10 Indian languages.
+1. **Add the message.** Paste the client's message, or record the call. Gemini listens to the recording and writes it exactly as spoken: English, Hindi or Hinglish, detected automatically and never translated. Chrome and Edge also show the words live while you speak.
 2. **Review.** Alignify checks 11 decisions (deliverable, scope and pages, deadline, budget, definition of done, content, revisions, audience, look and feel, references, tools and integrations) and labels each one **Confirmed**, **Unclear** or **Missing**, with a one-line reason.
 3. **Ask the client.**
    - The developer locks their own answer for each open point. This stays private.
@@ -21,7 +21,18 @@ Alignify guides you through five steps, shown at the top of every page.
 4. **Sign off.** A point only counts as agreed when **both sides** have committed: the client confirmed their answer, and the developer clicks **Confirm agreement** or **Accept client's answer**.
 5. **Plan, quote and final brief.** Agreed points become a build plan, an hours estimate and a printable brief (**Print / Save as PDF**) with signature lines. Open points stay listed as "Still to confirm" and are kept out of the price.
 
-Every project is saved in the browser and listed under **My projects**.
+6. **Agreement versions.** Save what is agreed as version 1, then send it to the client to review and confirm. The client's name and the time are recorded. Saved versions never change; any later change creates a new version.
+7. **Scope check.** When the client asks for something new, paste their message on the **Scope** page. Alignify compares it with the saved agreement and marks each request as *Already agreed*, *Clarification*, *Correction*, *Change to agreed work* or *New work*, with the client's exact words beside the agreed text and an estimate of extra hours, cost and days. Approving a change saves a new agreement version.
+
+8. **One review workspace, in tabs.** After *Analyse*, everything is on one page:
+   - **Overview & readiness**: a build-readiness report (*Ready*, *Ready with outstanding decisions* or *Not ready*), calculated only from real decision states. It is never *Ready* while a critical decision is open, an answer conflicts, or a serious stress-test finding is unresolved. Each area shows its importance, evidence, what is open and the next action. The original request is kept exactly as pasted, and *Copy complete results* copies everything.
+   - **Requirements**: each requirement has a stable ID (R-01…), the client's exact words, Confirmed / Unclear / Missing, two readings where the words allow them, filter and sort, your own notes, and requirements you add yourself (always labelled as yours, never as Confirmed).
+   - **Brief Stress Test**: *Find what your brief fails to answer before your project begins.* Possible future disputes from three views (the client: *"That's not what I asked for"*; the developer: *"That was never included in the agreed scope"*; the project manager: *"Nobody defined what completion meant"*). Each finding has a severity with its reason, what the client may expect versus what the builder may assume, the gap, and an exact quote or a "missing information" label. Invented AI quotes are dropped, and a clear brief gets no findings. You can ask the client, mark resolved (with a note), edit, dismiss and reopen; unresolved, resolved and dismissed findings are shown separately.
+   - **Agreement**: client vs builder. The client's words stay untouched on one side and your proposal is on the other. Each requirement moves through *Awaiting clarification → Builder review pending → Agreed*, or *Declined* / *Needs renegotiation*. A client clarification is never counted as your agreement, and Accept is blocked where the client's words are still unclear. Includes the full project history.
+   - **Planning**: dependencies from fixed rules, labelled as suggestions. For example, online ordering needs a catalogue, cart, checkout, payment method and order notifications; each part shows whether the client mentioned it, and you mark it Needed, Not needed or Ask the client. Also shows which decisions are waiting on another one.
+   - **Brief & questions**: client questions ranked Critical / High / Medium / Low, each with why it matters and what triggered it (edit, add, remove, mark answered, copy one or all); an editable brief (edit, add and remove sections, restore the generated version, copy, export .md or Word) where open points say *To be confirmed*; and a deliverables checklist (add, edit, delete, complete, reopen, reorder, filter, copy, export CSV). The checklist never assigns a responsible person you did not enter.
+
+**Also:** contradiction warnings on the review (for example "simple" plus payments and login, a tiny budget for a big scope, or two different budgets), each showing the client's own words; a permanent **project history** (who did what, when, with before → after values); and **My projects** with Open / Closed / Archived, search, sorting, the project's stage (New request → Brief created → Clarification → Agreement → Active project → Completed) and backup download/import.
 
 ## ⚖️ How labels are decided
 
@@ -37,9 +48,11 @@ Every quote is checked against the original message (`lib/quotes.ts`), so the AI
 
 ## 🔒 Privacy
 
-- No database. Projects are saved only in the developer's browser.
+- No database. Projects are saved only in the developer's browser. **Download backup** on My projects saves everything to a file you can import on any computer.
+- Client links expire after 14 days and can be **revoked**: answers from a revoked or expired link are refused. A link that was already opened cannot be unsent, because nothing is stored on a server.
+- Client pages only receive the questions or the agreed version you chose to share — never your locked answers or internal notes.
 - The client link carries the questions inside the link itself, after the `#`. Browsers never send that part to the server.
-- Voice is turned into text by the browser's speech service. Our server never receives audio.
+- Voice: with the AI transcript on, each recording is sent once to our server and Google Gemini to be written down, and is never stored. With it off, only the browser's speech service hears the audio.
 - The Gemini API key stays on the server.
 
 ## 🛠️ Tools & Technologies
@@ -47,12 +60,13 @@ Every quote is checked against the original message (`lib/quotes.ts`), so the AI
 | Area | Tools / Technologies |
 |---|---|
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, CSS |
-| Backend | Next.js API routes (`/api/analyze`, `/api/compare`, `/api/ai-status`) |
+| Backend | Next.js API routes (`/api/analyze`, `/api/compare`, `/api/transcribe`, `/api/tidy`, `/api/scope`, `/api/disputes` (Brief Stress Test), `/api/ai-status`) |
 | AI / LLM | Google Gemini API (`gemini-3.5-flash-lite`, with fallback models) |
 | Validation | Zod schemas for every AI response |
-| Voice | Web Speech API |
+| Voice | Gemini audio transcription (automatic English/Hindi/Hinglish detection) + Web Speech API for the live preview |
 | Storage | Browser localStorage; client links encoded and compressed in the URL |
 | Deployment | Vercel |
+| Tests | Vitest (`npm test`) |
 | Version Control | Git and GitHub |
 
 ## 🤖 AI Tools Disclosure
@@ -93,9 +107,41 @@ Create `.env.local` in the project folder:
 ```
 GEMINI_API_KEY=your_key_here
 ```
+
 ```bash
 npm run dev
 ```
 
 Open **http://localhost:5300**. To check Gemini, open **http://localhost:5300/api/ai-status**.
+
+## 🧪 Tests
+
+```bash
+npm test          # 50 automated tests: labels, quotes, links, voice, contradictions, scope check, stress test, readiness, commitments, dependencies, brief, checklist, backups
+npm run typecheck # TypeScript
+npm run build     # production build
+```
+
+## 🔑 Credentials
+
+| Name | Required | What it does | Where to get it |
+|---|---|---|---|
+| `GEMINI_API_KEY` | Yes, for AI features | Message review, answer comparison, voice transcription | Free at [Google AI Studio](https://aistudio.google.com) → Get API key |
+| `GEMINI_MODEL` | No | Overrides the model (default `gemini-3.5-flash-lite`, with fallbacks) | — |
+
+Without a key the app still works: reviews use the rule-based backup, the live browser transcript is used for voice, and each screen says which AI feature is off and why. `/api/ai-status` reports whether the key was found and whether Gemini accepted it.
+
+## 🚀 Deploy (Vercel)
+
+1. On [vercel.com](https://vercel.com): **Add New → Project**, import this repository. Vercel detects Next.js automatically.
+2. Under **Environment Variables**, add `GEMINI_API_KEY`.
+3. **Deploy**, then go to **Settings → Deployment Protection** and turn off Vercel Authentication so clients and judges can open it.
+4. Open `https://your-app.vercel.app/api/ai-status` to confirm Gemini works on the live site.
+
+## ⚠️ Known limits
+
+- Projects are saved in the browser that created them (no accounts or shared database). Clearing browser data removes them.
+- A client's reply link must be opened in the same browser that created the project (or import a backup there first).
+- No accounts: anyone with access to the developer's browser can see its projects.
+- Live speech preview needs Chrome or Edge; the AI transcript works in any modern browser with a microphone.
 
