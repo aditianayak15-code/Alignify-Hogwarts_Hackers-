@@ -1,7 +1,15 @@
-node_modules/
-dist/
-dist-server/
+node_modules
+.next
+out
 .env
-.env.*
-!.env.example
+.env.local
+.env*.local
 *.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# local previews
+preview-*.png
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
