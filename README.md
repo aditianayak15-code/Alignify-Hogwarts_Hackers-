@@ -129,19 +129,3 @@ npm run build     # production build
 | `GEMINI_API_KEY` | Yes, for AI features | Message review, answer comparison, voice transcription | Free at [Google AI Studio](https://aistudio.google.com) → Get API key |
 | `GEMINI_MODEL` | No | Overrides the model (default `gemini-3.5-flash-lite`, with fallbacks) | — |
 
-Without a key the app still works: reviews use the rule-based backup, the live browser transcript is used for voice, and each screen says which AI feature is off and why. `/api/ai-status` reports whether the key was found and whether Gemini accepted it.
-
-## 🚀 Deploy (Vercel)
-
-1. On [vercel.com](https://vercel.com): **Add New → Project**, import this repository. Vercel detects Next.js automatically.
-2. Under **Environment Variables**, add `GEMINI_API_KEY`.
-3. **Deploy**, then go to **Settings → Deployment Protection** and turn off Vercel Authentication so clients and judges can open it.
-4. Open `https://your-app.vercel.app/api/ai-status` to confirm Gemini works on the live site.
-
-## ⚠️ Known limits
-
-- Projects are saved in the browser that created them (no accounts or shared database). Clearing browser data removes them.
-- A client's reply link must be opened in the same browser that created the project (or import a backup there first).
-- No accounts: anyone with access to the developer's browser can see its projects.
-- Live speech preview needs Chrome or Edge; the AI transcript works in any modern browser with a microphone.
-
