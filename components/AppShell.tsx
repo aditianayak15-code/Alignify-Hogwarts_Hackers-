@@ -25,6 +25,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
   const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
 
+  /* The landing page has its own minimal navigation; the app frame starts once you begin. */
+  if (pathname === "/") return <>{children}</>;
+
   if (clientView) {
     return (
       <div className="client-shell">
@@ -69,7 +72,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <span className="rail__dot" title="Server ready" aria-label="Server ready" />
       </aside>
 
-      <div className="shell">
+      <div className={pathname === "/" ? "shell shell--home" : "shell"}>
         <header className="topbar">
           <span className="brand">
             <span className="brand__word">Alignify</span>

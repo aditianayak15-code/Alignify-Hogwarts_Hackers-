@@ -60,6 +60,7 @@ Every quote is checked against the original message (`lib/quotes.ts`), so the AI
 | Area | Tools / Technologies |
 |---|---|
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, CSS |
+| Design | three.js: an interactive 3D fur creature on the landing page (shell-textured fur, expressive face, rain and sunburst) driven by a Stormy ↔ Sunny slider and the Paste → Clarify → Agree → Build steps, with a flat fallback without WebGL; self-hosted fonts via Fontsource (Instrument Sans, Instrument Serif, Bricolage Grotesque, JetBrains Mono, Caveat) |
 | Backend | Next.js API routes (`/api/analyze`, `/api/compare`, `/api/transcribe`, `/api/tidy`, `/api/scope`, `/api/disputes` (Brief Stress Test), `/api/ai-status`) |
 | AI / LLM | Google Gemini API (`gemini-3.5-flash-lite`, with fallback models) |
 | Validation | Zod schemas for every AI response |

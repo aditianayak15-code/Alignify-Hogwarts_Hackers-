@@ -2,228 +2,296 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import Creature from "@/components/Creature";
 import { useProject } from "@/components/ProjectProvider";
-import { statusOf } from "@/lib/records";
 
-const STEPS = [
-  { n: "01", title: "Speak or paste", text: "Record the client call or paste their message." },
-  { n: "02", title: "Review", text: "11 decisions marked confirmed, unclear or missing." },
-  { n: "03", title: "Ask the client", text: "One link. They answer on their phone." },
-  { n: "04", title: "Sign off", text: "Both sides confirm each answer." },
-  { n: "05", title: "Final brief", text: "Plan, quote and a PDF to sign." },
+/**
+ * Landing: one screen. A creature in the weather of a project brief.
+ * The slider (0..100) runs from stormy (unclear instructions) to sunny (an agreed brief);
+ * the four workflow tags are points on the same scale, so slider and tags are one state.
+ */
+type Stage = "paste" | "clarify" | "agree" | "build";
+
+const STAGES: Array<{ id: Stage; label: string; at: number; from: number; caption: string }> = [
+  { id: "paste", label: "Paste", at: 32, from: 24, caption: "Import the client's message or call." },
+  { id: "clarify", label: "Clarify", at: 56, from: 45, caption: "See what is confirmed, unclear or missing." },
+  { id: "agree", label: "Agree", at: 79, from: 68, caption: "Ask the client and collect their answers." },
+  { id: "build", label: "Build", at: 100, from: 90, caption: "Start from a brief you both agreed." },
 ];
 
-function when(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+function stageAt(v: number): Stage | null {
+  let s: Stage | null = null;
+  for (const st of STAGES) if (v >= st.from) s = st.id;
+  return s;
 }
 
-/** A small picture of the product at work: message in, labels out, client answers, brief agreed. */
-function ProductPreview() {
-  return (
-    <div className="pp" aria-label="Preview: Alignify reviewing a client message">
-      <div className="pp__window">
-        <div className="pp__bar">
-          <span className="pp__dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="pp__url">alignify · Review the message</span>
-        </div>
-
-        <div className="pp__body">
-          <div className="pp__msg">
-            <p className="pp__kicker">Client&apos;s message</p>
-            <p className="pp__quote">
-              “We need a website for our cafe. It should look <mark className="pp__hl pp__hl--warn">modern</mark>, be ready{" "}
-              <mark className="pp__hl pp__hl--warn">soon</mark>. Budget is <mark className="pp__hl pp__hl--ok">₹40,000</mark>.”
-            </p>
-          </div>
-
-          <ul className="pp__list">
-            <li>
-              <span className="pp__name">Budget</span>
-              <span className="pp__val">₹40,000</span>
-              <span className="pp__pill pp__pill--ok">Confirmed</span>
-            </li>
-            <li>
-              <span className="pp__name">Deadline</span>
-              <span className="pp__val">“soon”</span>
-              <span className="pp__pill pp__pill--warn">Unclear</span>
-            </li>
-            <li>
-              <span className="pp__name">Look and feel</span>
-              <span className="pp__val">“modern”</span>
-              <span className="pp__pill pp__pill--warn">Unclear</span>
-            </li>
-            <li>
-              <span className="pp__name">Revisions</span>
-              <span className="pp__val">not said</span>
-              <span className="pp__pill pp__pill--bad">Missing</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="pp__phone" aria-hidden="true">
-        <p className="pp__phone-top">Client · on their phone</p>
-        <p className="pp__phone-q">When should the site go live?</p>
-        <span className="pp__opt pp__opt--on">By 15 March</span>
-        <span className="pp__opt">Neither, I&apos;ll write my own</span>
-        <span className="pp__opt pp__opt--later">Not decided yet</span>
-      </div>
-
-      <div className="pp__brief" aria-hidden="true">
-        <span className="pp__stamp">✓</span>
-        <div>
-          <p className="pp__brief-title">Agreed brief</p>
-          <p className="pp__brief-sub">Deadline: 15 March · signed by both</p>
-        </div>
-      </div>
-    </div>
-  );
+function weather(v: number) {
+  if (v < 24) return { word: "Stormy", text: "Unclear client instructions. Everyone is guessing." };
+  if (v < 45) return { word: "Drizzle", text: "A message is in. Plenty of “modern”, “soon” and “flexible”." };
+  if (v < 68) return { word: "Clearing", text: "Confirmed, unclear and missing points are labelled." };
+  if (v < 90) return { word: "Bright", text: "The client is answering. Both sides can see the gaps closing." };
+  return { word: "Sunny", text: "A brief both sides agreed. Build with confidence." };
 }
 
-export default function HomePage() {
+/* Small floating marks around the creature: question marks that turn into checkmarks as it clears. */
+const MARKS = [
+  { x: 14, y: 22, t: 30 },
+  { x: 80, y: 16, t: 40 },
+  { x: 88, y: 52, t: 50 },
+  { x: 8, y: 58, t: 58 },
+  { x: 72, y: 74, t: 66 },
+];
+
+export default function Landing() {
   const router = useRouter();
-  const { hydrated, projects, newProject, openProject } = useProject();
+  const { newProject } = useProject();
+  const [v, setV] = useState(18);
+  const anim = useRef(0);
+  const [how, setHow] = useState<null | "freelancers" | "clients">(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const active = projects.filter((p) => statusOf(p) === "Open");
-  const closed = projects.filter((p) => statusOf(p) === "Closed");
-  const agreed = projects.filter((p) => statusOf(p) !== "Archived").reduce((sum, p) => sum + p.confirmed, 0);
-  const waiting = active.filter((p) => p.stage === "Clarification").length;
-  const recent = [...active, ...closed]
-    .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
-    .slice(0, 4);
+  const stage = stageAt(v);
+  const w = weather(v);
+  const m = v / 100;
 
-  function startNew(href: string) {
+  /* Tags move the slider smoothly to their point; dragging stops any running move. */
+  function glideTo(target: number) {
+    cancelAnimationFrame(anim.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setV(target);
+      return;
+    }
+    const start = v;
+    const t0 = performance.now();
+    const dur = 650;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      setV(Math.round(start + (target - start) * e));
+      if (k < 1) anim.current = requestAnimationFrame(step);
+    };
+    anim.current = requestAnimationFrame(step);
+  }
+  useEffect(() => () => cancelAnimationFrame(anim.current), []);
+
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
+    if (how && !d.open) d.showModal();
+    if (!how && d.open) d.close();
+  }, [how]);
+
+  function start() {
     newProject();
-    router.push(href);
+    router.push("/workspace");
   }
 
   return (
-    <main className="home2">
-      <section className="home2__hero">
-        <div className="home2__copy rise">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            For freelancers, agencies and their clients
-          </p>
-          <h1 className="hero__title">
-            Settle it <em>before</em> you build it.
+    <div className="land" style={{ "--m": m } as React.CSSProperties}>
+      <header className="land__nav">
+        <Link href="/" className="land__brand" aria-label="Alignify home">
+          <span className="land__logo" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          <span className="land__word">Alignify</span>
+        </Link>
+        <nav className="land__links" aria-label="Main">
+          <button type="button" className="land__hide-xs" onClick={() => setHow("freelancers")}>
+            How it works
+          </button>
+          <button type="button" className="land__hide-sm" onClick={() => setHow("freelancers")}>
+            For freelancers
+          </button>
+          <button type="button" className="land__hide-sm" onClick={() => setHow("clients")}>
+            For clients
+          </button>
+          <Link href="/projects" className="land__hide-sm">
+            My projects
+          </Link>
+          <button type="button" className="land__cta" onClick={start}>
+            Start aligning <span aria-hidden="true">→</span>
+          </button>
+        </nav>
+      </header>
+
+      <main className="land__hero">
+        <section className="land__copy" aria-labelledby="land-title">
+          <p className="land__eyebrow">The clarity workspace for freelancers</p>
+          <h1 className="land__title" id="land-title">
+            Less guessing.
+            <br />
+            More <em>aligned</em>.
           </h1>
-          <p className="home2__lede">
-            Turn a vague client message into a brief you both sign. Alignify finds what is clear, unclear or missing,
-            asks the client with one link, and keeps only what you both agree.
+          <p className="land__lede">
+            Turn vague client conversations into clear requirements, agreed expectations and projects that start right.
           </p>
-          <ul className="home2__features" aria-label="What Alignify offers">
-            <li>Voice in English, Hindi and Hinglish</li>
-            <li>11 decisions checked, with proof</li>
-            <li>Client answers by one link</li>
-            <li>Signed brief and quote as PDF</li>
-          </ul>
-          <div className="home2__actions">
-            <button type="button" className="btn btn--primary" onClick={() => startNew("/workspace")}>
-              Start a new project
+          <div className="land__actions">
+            <button type="button" className="land__btn" onClick={start}>
+              Start a project <span aria-hidden="true">→</span>
             </button>
-            <button type="button" className="btn btn--ghost" onClick={() => startNew("/capture")}>
-              Record a client call
+            <button type="button" className="land__btn land__btn--quiet" onClick={() => setHow("freelancers")}>
+              See how it works
             </button>
           </div>
-        </div>
+          <p className="land__for">Made for freelancers, agencies and their clients.</p>
+        </section>
 
-        <div className="home2__figure rise" style={{ animationDelay: "90ms" }}>
-          <ProductPreview />
-        </div>
-      </section>
+        <section className="land__stage" aria-label="From unclear conversations to shared understanding">
+          <div className="land__scene">
+            <div className="land__env" aria-hidden="true" />
+            <div className="land__creature">
+              <Creature size="full" mood={m} floor={-0.48} />
+            </div>
 
-      <section className="home2__grid">
-        <div className="dash">
-          <div className="dash__head">
-            <h2 className="dash__title">Your dashboard</h2>
-            <Link className="link-btn" href="/projects">
-              All projects
+            {/* question marks → checkmarks, then they fade as it turns sunny */}
+            {MARKS.map((mk, i) => {
+              const clear = v >= mk.t;
+              const fade = v >= 88 ? 0 : 1;
+              return (
+                <span
+                  key={i}
+                  className={clear ? "land__mark land__mark--ok" : "land__mark"}
+                  style={{ left: `${mk.x}%`, top: `${mk.y}%`, opacity: fade, animationDelay: `${i * 0.6}s` } as React.CSSProperties}
+                  aria-hidden="true"
+                >
+                  {clear ? "✓" : "?"}
+                </span>
+              );
+            })}
+
+            {/* what each workflow step shows */}
+            <div className={`land__ov land__ov--paste${stage === "paste" ? " is-on" : ""}`} aria-hidden={stage !== "paste"}>
+              <span className="land__msg-from">Client · WhatsApp</span>
+              “Need a modern site for our cafe, soon. Budget is flexible.”
+            </div>
+            <div className={`land__ov land__ov--clarify${stage === "clarify" ? " is-on" : ""}`} aria-hidden={stage !== "clarify"}>
+              <span className="land__chip land__chip--ok">Pages · Confirmed</span>
+              <span className="land__chip land__chip--warn">Deadline · Unclear</span>
+              <span className="land__chip land__chip--miss">Revisions · Missing</span>
+            </div>
+            <div className={`land__ov land__ov--agree${stage === "agree" ? " is-on" : ""}`} aria-hidden={stage !== "agree"}>
+              <span className="land__party">Client ✓</span>
+              <svg className="land__link" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M4 30 C 90 4, 210 4, 296 30" pathLength={1} />
+              </svg>
+              <span className="land__party">Freelancer ✓</span>
+            </div>
+            <div className={`land__ov land__ov--build${stage === "build" ? " is-on" : ""}`} aria-hidden={stage !== "build"}>
+              <span className="land__done">✓</span> Brief agreed · ready to build
+            </div>
+          </div>
+
+          <div className="land__control">
+            <p className="land__weather" aria-live="polite">
+              <b>{w.word}.</b> {w.text}
+            </p>
+            <div className="land__slider">
+              <span aria-hidden="true">Stormy</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={v}
+                onChange={(e) => {
+                  cancelAnimationFrame(anim.current);
+                  setV(Number(e.target.value));
+                }}
+                aria-label="Project clarity, from stormy to sunny"
+                aria-valuetext={`${w.word}. ${w.text}`}
+              />
+              <span aria-hidden="true">Sunny</span>
+            </div>
+            <div className="land__flow" role="group" aria-label="Workflow">
+              {STAGES.map((st, i) => (
+                <span key={st.id} className="land__step">
+                  <button
+                    type="button"
+                    aria-pressed={stage === st.id}
+                    className={stage === st.id ? "land__tag is-on" : "land__tag"}
+                    onClick={() => glideTo(st.at)}
+                  >
+                    {st.label}
+                  </button>
+                  {i < STAGES.length - 1 && (
+                    <span className="land__arrow" aria-hidden="true">
+                      →
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
+            <p className="land__caption">
+              {stage ? STAGES.find((s) => s.id === stage)!.caption : "From unclear conversations to shared understanding."}
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <dialog
+        ref={dialogRef}
+        className="land__dialog"
+        aria-labelledby="how-title"
+        onClose={() => setHow(null)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setHow(null);
+        }}
+      >
+        <div className="land__dbox">
+          <div className="land__dhead">
+            <h2 id="how-title">How Alignify works</h2>
+            <button type="button" className="land__close" onClick={() => setHow(null)} aria-label="Close">
+              ×
+            </button>
+          </div>
+          <div className="land__dtabs" role="tablist" aria-label="For whom">
+            <button type="button" role="tab" aria-selected={how === "freelancers"} onClick={() => setHow("freelancers")}>
+              For freelancers
+            </button>
+            <button type="button" role="tab" aria-selected={how === "clients"} onClick={() => setHow("clients")}>
+              For clients
+            </button>
+          </div>
+          {how === "clients" ? (
+            <ol className="land__steps">
+              <li>
+                <b>Open the link.</b> Your freelancer sends one link. No account, no app.
+              </li>
+              <li>
+                <b>Answer a few questions.</b> Only the points your message left open, on your phone.
+              </li>
+              <li>
+                <b>Confirm the agreement.</b> See exactly what will be built and confirm it, or ask a question first.
+              </li>
+            </ol>
+          ) : (
+            <ol className="land__steps">
+              <li>
+                <b>Paste or record.</b> The client&apos;s message, or the call in English, Hindi or Hinglish.
+              </li>
+              <li>
+                <b>Clarify.</b> Eleven project decisions marked confirmed, unclear or missing, with the client&apos;s exact words.
+              </li>
+              <li>
+                <b>Agree.</b> Send one link. The client answers; you accept, and both sides confirm each version.
+              </li>
+              <li>
+                <b>Build.</b> A brief you both agreed, with a plan, quote and checklist. Scope changes are checked against it.
+              </li>
+            </ol>
+          )}
+          <div className="land__dfoot">
+            <button type="button" className="land__btn" onClick={start}>
+              Start a project <span aria-hidden="true">→</span>
+            </button>
+            <Link href="/projects" className="land__btn land__btn--quiet">
+              My projects
             </Link>
           </div>
-
-          <div className="dash__stats">
-            <div className="dash__stat">
-              <b>{hydrated ? active.length : "–"}</b>
-              <span>Open projects</span>
-            </div>
-            <div className="dash__stat">
-              <b>{hydrated ? waiting : "–"}</b>
-              <span>Waiting for client</span>
-            </div>
-            <div className="dash__stat">
-              <b>{hydrated ? agreed : "–"}</b>
-              <span>Decisions agreed</span>
-            </div>
-            <div className="dash__stat">
-              <b>{hydrated ? closed.length : "–"}</b>
-              <span>Closed</span>
-            </div>
-          </div>
-
-          {hydrated && recent.length === 0 ? (
-            <div className="dash__empty">
-              <p>No projects yet. Start with the client&apos;s message, typed or spoken.</p>
-              <button type="button" className="btn btn--small btn--primary" onClick={() => startNew("/workspace")}>
-                Start your first project
-              </button>
-            </div>
-          ) : (
-            <ul className="dash__list">
-              {recent.map((project) => {
-                const percent = project.total ? Math.round((project.confirmed / project.total) * 100) : 0;
-                return (
-                  <li key={project.id} className={project.closedAt ? "dash__row dash__row--closed" : "dash__row"}>
-                    <div className="dash__info">
-                      <p className="dash__name">{project.name}</p>
-                      <p className="dash__meta">
-                        <span className={project.closedAt ? "dash__status dash__status--closed" : "dash__status"}>
-                          {project.closedAt ? "Completed" : project.stage}
-                        </span>
-                        · {project.confirmed}/{project.total} agreed · {when(project.updatedAt)}
-                      </p>
-                    </div>
-                    <div className="dash__bar" aria-hidden="true">
-                      <i style={{ width: `${percent}%` }} />
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn--small btn--ghost"
-                      onClick={() => {
-                        openProject(project.id);
-                        router.push(project.closedAt ? "/brief" : "/workspace");
-                      }}
-                    >
-                      Open
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </div>
-
-        <aside className="steps-card" aria-label="How Alignify works">
-          <p className="steps-card__kicker">How it works</p>
-          <ol className="steps-card__list">
-            {STEPS.map((step) => (
-              <li key={step.n}>
-                <span className="steps-card__n">{step.n}</span>
-                <div>
-                  <p className="steps-card__title">{step.title}</p>
-                  <p className="steps-card__text">{step.text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </aside>
-      </section>
-    </main>
+      </dialog>
+    </div>
   );
 }
