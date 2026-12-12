@@ -47,6 +47,17 @@ export function agreementMarkdown(options: {
     lines.push(`| ${clean(item.name)} | ${clean(item.answer)} | ${clean(item.how)} |`);
   }
   lines.push("");
+  if (version.payment && version.payment.milestones.length) {
+    lines.push(`## Payment plan (₹${version.payment.total.toLocaleString("en-IN")}, tracking only)`);
+    lines.push("");
+    lines.push(`Each payment is due within ${version.payment.payWithinDays} days of its invoice. Work milestones are invoiced after client approval.`);
+    lines.push("");
+    for (const m of version.payment.milestones) {
+      lines.push(`- ${m.title}: ₹${m.amount.toLocaleString("en-IN")}${m.kind === "advance" ? " (advance before work starts)" : ""}${m.due ? `, ${m.kind === "advance" ? "due" : "planned"} ${m.due}` : ""}`);
+    }
+    if (version.payment.note) lines.push(`- Note: ${version.payment.note}`);
+    lines.push("");
+  }
   lines.push(`## Still to decide (${version.open.length})`);
   lines.push("");
   if (version.open.length === 0) lines.push("Nothing is open.");

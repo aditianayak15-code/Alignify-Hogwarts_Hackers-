@@ -5,6 +5,16 @@ import { buildBrief, projectNameFrom } from "@/lib/brief";
 import type { BriefSection, ClientQ, QOverride, Task } from "@/lib/deliverables";
 import type { Dispute, DisputeSet } from "@/lib/disputes";
 import {
+  DEFAULT_TERMS,
+  paidOf,
+  rupees,
+  snapshotOf,
+  WORK_LABEL,
+  type Milestone,
+  type PaymentRecord,
+  type PaymentTerms,
+  type WorkStatus, localDay } from "@/lib/delivery";
+import {
   CURRENT_KEY,
   LIST_KEY,
   PREFIX,
@@ -42,6 +52,8 @@ import {
   LINK_DAYS,
   type AgreementConfirmPayload,
   type AgreementLinkPayload,
+  type ApprovalLinkPayload,
+  type ApprovalReplyPayload,
   type ClientLinkPayload,
   type ClientQuestion,
   type ClientReplyPayload,
@@ -60,6 +72,13 @@ export interface ImportResult {
   answered: number;
   compared: number;
   matched: number;
+}
+
+export interface ApprovalResult {
+  ok: boolean;
+  reason?: "other-project" | "revoked" | "expired" | "unknown-milestone" | "duplicate" | "not-delivered";
+  response?: "approve" | "changes";
+  title?: string;
 }
 
 export interface ConfirmResult {
@@ -150,6 +169,22 @@ interface ProjectContextValue {
   setBriefDoc: (sections: BriefSection[] | null, what: string) => void;
   tasks: Task[] | null;
   setTasks: (next: Task[] | null, what?: string) => void;
+
+  /* Payment plan and delivery (tracking only) */
+  milestones: Milestone[];
+  terms: PaymentTerms;
+  setTerms: (t: PaymentTerms) => void;
+  addMilestone: (m: Pick<Milestone, "kind" | "title" | "description" | "amount" | "dueDate" | "reqIds"> & { fromChangeId?: string }) => void;
+  updateMilestone: (id: string, patch: Partial<Pick<Milestone, "title" | "description" | "amount" | "dueDate" | "reqIds">>) => void;
+  removeMilestone: (id: string) => void;
+  moveMilestone: (id: string, dir: -1 | 1) => void;
+  setWorkStatus: (id: string, status: WorkStatus) => void;
+  addProof: (id: string, proof: { link?: string; note: string }) => void;
+  recordApproval: (id: string, by: string, note: string) => void;
+  createApprovalLink: (id: string) => Promise<string | null>;
+  importApproval: (reply: ApprovalReplyPayload) => ApprovalResult;
+  markInvoiced: (id: string, number: string, date: string) => void;
+  recordPayment: (id: string, payment: PaymentRecord) => void;
 
   customReqs: CustomReq[];
   setCustomReqs: (next: CustomReq[], what: string, from?: string, to?: string) => void;
@@ -279,6 +314,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [briefDoc, setBriefDocState] = useState<{ sections: BriefSection[]; editedAt: string } | null>(null);
   const [tasks, setTasksState] = useState<Task[] | null>(null);
   const [customReqs, setCustomReqsState] = useState<CustomReq[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
+  const [terms, setTermsState] = useState<PaymentTerms>(DEFAULT_TERMS);
   const [pendingAnalyze, setPendingAnalyze] = useState(false);
 
   /* True while a saved project is being loaded, so loading is not logged as a change. */
@@ -322,6 +359,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setBriefDocState(project.briefDoc ?? null);
     setTasksState(project.tasks ?? null);
     setCustomReqsState(project.customReqs ?? []);
+    setMilestones(project.milestones ?? []);
+    setTermsState(project.terms ?? DEFAULT_TERMS);
   }
 
   /* Load once: the list (dropping entries whose data is gone) and the last open project. */
@@ -430,8 +469,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       briefDoc,
       tasks,
       customReqs,
+      milestones,
+      terms,
     }),
-    [projectId, createdAt, message, data, chosen, replies, results, checked, clientAnswers, accepted, developerName, clientName, linkSentAt, replyAt, closedAt, archivedAt, events, links, versions, changes, importedReplies, disputes, commitments, depStatus, qOverrides, qCustom, briefDoc, tasks, customReqs],
+    [projectId, createdAt, message, data, chosen, replies, results, checked, clientAnswers, accepted, developerName, clientName, linkSentAt, replyAt, closedAt, archivedAt, events, links, versions, changes, importedReplies, disputes, commitments, depStatus, qOverrides, qCustom, briefDoc, tasks, customReqs, milestones, terms],
   );
 
   const stage = stageFor(currentRecord(new Date().toISOString()));
@@ -709,7 +750,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     const agreed = agreedPoints.filter((p) => p.label === "Confirmed" && p.readings[0]);
     const last = versions[versions.length - 1];
     const extras = (last?.items ?? []).filter((i) => i.id.startsWith("extra-"));
-    if (agreed.length === 0 && extras.length === 0) return null;
+    if (agreed.length === 0 && extras.length === 0 && milestones.length === 0) return null;
     const items: AgreementItem[] = [
       ...agreed.map((p) => ({
         id: p.id,
@@ -734,11 +775,15 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       clientConfirmedAt: null,
       clientConfirmedBy: null,
       clientNote: null,
+      payment: milestones.length ? snapshotOf(milestones, terms) : null,
     };
     setVersions((current) => [...current, version]);
-    log("agreement", `Agreement version ${version.n} saved (${items.length} agreed, ${version.open.length} open)`);
+    log(
+      "agreement",
+      `Agreement version ${version.n} saved (${items.length} agreed, ${version.open.length} open${version.payment ? `, payment plan ${rupees(version.payment.total)}` : ""})`,
+    );
     return version;
-  }, [agreedPoints, versions, accepted, log]);
+  }, [agreedPoints, versions, accepted, log, milestones, terms]);
 
   const createAgreementLink = useCallback(
     async (n: number) => {
@@ -759,6 +804,14 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
         at: version.at,
         items: version.items.map((i) => ({ n: i.name, a: i.answer })),
         open: version.open.map((o) => ({ n: o.name, q: o.question })),
+        pay: version.payment
+          ? {
+              total: version.payment.total,
+              days: version.payment.payWithinDays,
+              note: version.payment.note || undefined,
+              ms: version.payment.milestones.map((m) => ({ t: m.title, a: m.amount, d: m.due, k: m.kind })),
+            }
+          : undefined,
       };
       const code = await encodePayload(payload);
       setLinks((current) => [...current, { id, kind: "agreement", createdAt: now.toISOString(), expiresAt, revokedAt: null, version: n }]);
@@ -938,6 +991,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setBriefDocState(null);
     setTasksState(null);
     setCustomReqsState([]);
+    setMilestones([]);
+    setTermsState(DEFAULT_TERMS);
     setLinkSentAt(null);
     setReplyAt(null);
   }, []);
@@ -1074,6 +1129,201 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     [log],
   );
 
+  /* ---------------- payment plan and delivery ---------------- */
+
+  const nameOfMilestone = (id: string) => milestones.find((m) => m.id === id)?.title ?? "Milestone";
+
+  const setTerms = useCallback(
+    (t: PaymentTerms) => {
+      setTermsState(t);
+      log("payment", `Payment terms: pay within ${t.payWithinDays} days of an invoice${t.note ? ` · ${t.note}` : ""}`, "developer");
+    },
+    [log],
+  );
+
+  const addMilestone = useCallback(
+    (m: Pick<Milestone, "kind" | "title" | "description" | "amount" | "dueDate" | "reqIds"> & { fromChangeId?: string }) => {
+      const full: Milestone = {
+        ...m,
+        id: newRecordId("m"),
+        status: "planned",
+        proof: [],
+        changeRequests: [],
+        payments: [],
+        createdAt: new Date().toISOString(),
+      };
+      setMilestones((cur) => (m.kind === "advance" ? [full, ...cur] : [...cur, full]));
+      log("milestone", `${m.kind === "advance" ? "Advance" : m.kind === "change" ? "Paid change" : "Milestone"} added: ${m.title} (${rupees(m.amount)})`, "developer");
+    },
+    [log],
+  );
+
+  const updateMilestone = useCallback(
+    (id: string, patch: Partial<Pick<Milestone, "title" | "description" | "amount" | "dueDate" | "reqIds">>) => {
+      const before = milestones.find((m) => m.id === id);
+      if (!before) return;
+      setMilestones((cur) => cur.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+      const from = patch.amount !== undefined && patch.amount !== before.amount ? rupees(before.amount) : undefined;
+      const to = patch.amount !== undefined && patch.amount !== before.amount ? rupees(patch.amount) : undefined;
+      log("milestone", `Milestone edited: ${patch.title ?? before.title}`, "developer", from, to);
+    },
+    [milestones, log],
+  );
+
+  const removeMilestone = useCallback(
+    (id: string) => {
+      const title = nameOfMilestone(id);
+      setMilestones((cur) => cur.filter((m) => m.id !== id));
+      log("milestone", `Milestone removed: ${title}`, "developer");
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [milestones, log],
+  );
+
+  const moveMilestone = useCallback((id: string, dir: -1 | 1) => {
+    setMilestones((cur) => {
+      const i = cur.findIndex((m) => m.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= cur.length) return cur;
+      const next = cur.slice();
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }, []);
+
+  const setWorkStatus = useCallback(
+    (id: string, status: WorkStatus) => {
+      const before = milestones.find((m) => m.id === id);
+      if (!before || before.status === status) return;
+      setMilestones((cur) => cur.map((m) => (m.id === id ? { ...m, status } : m)));
+      log("milestone", `${before.title}: ${WORK_LABEL[status].toLowerCase()}`, "developer", WORK_LABEL[before.status], WORK_LABEL[status]);
+    },
+    [milestones, log],
+  );
+
+  const addProof = useCallback(
+    (id: string, proof: { link?: string; note: string }) => {
+      const at = new Date().toISOString();
+      const before = milestones.find((m) => m.id === id);
+      if (!before) return;
+      setMilestones((cur) =>
+        cur.map((m) =>
+          m.id === id
+            ? { ...m, proof: [...m.proof, { at, link: proof.link || undefined, note: proof.note }], status: m.status === "approved" ? m.status : "delivered" }
+            : m,
+        ),
+      );
+      log("milestone", `${before.title}: delivery proof added`, "developer", undefined, proof.link || proof.note);
+    },
+    [milestones, log],
+  );
+
+  const recordApproval = useCallback(
+    (id: string, by: string, note: string) => {
+      const before = milestones.find((m) => m.id === id);
+      if (!before) return;
+      const at = new Date().toISOString();
+      setMilestones((cur) =>
+        cur.map((m) => (m.id === id ? { ...m, status: "approved", approval: { at, by: by || "Client", note, how: "recorded" } } : m)),
+      );
+      log("approval", `${before.title}: approval recorded by the freelancer (${by || "Client"})`, "developer", undefined, note);
+    },
+    [milestones, log],
+  );
+
+  const createApprovalLink = useCallback(
+    async (id: string) => {
+      const m = milestones.find((x) => x.id === id);
+      if (!m) return null;
+      const linkId = newRecordId("k");
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + LINK_DAYS * 86_400_000).toISOString();
+      const payload: ApprovalLinkPayload = {
+        v: 1,
+        t: "apl",
+        p: projectId,
+        k: linkId,
+        x: expiresAt,
+        n: projectName.slice(0, 90),
+        d: developerName.trim().slice(0, 60) || undefined,
+        m: {
+          i: m.id,
+          t: m.title.slice(0, 120),
+          ds: m.description.slice(0, 600),
+          a: m.amount,
+          proof: m.proof.slice(-5).map((p) => ({ l: p.link, n: p.note.slice(0, 300), at: p.at })),
+        },
+      };
+      const code = await encodePayload(payload);
+      setLinks((cur) => [...cur, { id: linkId, kind: "approval", createdAt: now.toISOString(), expiresAt, revokedAt: null, milestoneId: id }]);
+      log("link", `${m.title}: approval link sent to the client`);
+      return `${window.location.origin}/approve#${code}`;
+    },
+    [milestones, projectId, projectName, developerName, log],
+  );
+
+  const importApproval = useCallback(
+    (reply: ApprovalReplyPayload): ApprovalResult => {
+      if (reply.p !== projectId) return { ok: false, reason: "other-project" };
+      const check = checkLink(reply.k, "approval", reply.at);
+      if (!check.ok) return { ok: false, reason: check.reason === "unknown-link" ? "revoked" : check.reason };
+      if (check.link && check.link.milestoneId !== reply.i) return { ok: false, reason: "revoked" };
+      const m = milestones.find((x) => x.id === reply.i);
+      if (!m) return { ok: false, reason: "unknown-milestone" };
+      if (m.status === "approved") return { ok: false, reason: "duplicate", title: m.title };
+      if (m.status !== "delivered" && m.status !== "changes-requested") return { ok: false, reason: "not-delivered", title: m.title };
+      const who = reply.c ? String(reply.c).slice(0, 80) : "Client";
+      const note = reply.note ? String(reply.note).slice(0, 1000) : undefined;
+      if (reply.r === "approve") {
+        setMilestones((cur) =>
+          cur.map((x) => (x.id === m.id ? { ...x, status: "approved", approval: { at: reply.at, by: who, note, how: "link" } } : x)),
+        );
+        log("approval", `${who} approved ${m.title}`, "client", WORK_LABEL[m.status], WORK_LABEL.approved);
+      } else {
+        setMilestones((cur) =>
+          cur.map((x) =>
+            x.id === m.id
+              ? { ...x, status: "changes-requested", changeRequests: [...x.changeRequests, { at: reply.at, by: who, note: note ?? "" }] }
+              : x,
+          ),
+        );
+        log("approval", `${who} asked for changes to ${m.title}`, "client", undefined, note);
+      }
+      if (reply.c) setClientName(who);
+      return { ok: true, response: reply.r, title: m.title };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [projectId, milestones, links, log],
+  );
+
+  const markInvoiced = useCallback(
+    (id: string, number: string, date: string) => {
+      const before = milestones.find((m) => m.id === id);
+      if (!before) return;
+      const at = date || localDay();
+      setMilestones((cur) => cur.map((m) => (m.id === id ? { ...m, invoice: { number: number.trim() || "—", at } } : m)));
+      log("payment", `${before.title}: invoiced ${rupees(before.amount)}${number ? ` (invoice ${number})` : ""}`, "developer");
+    },
+    [milestones, log],
+  );
+
+  const recordPayment = useCallback(
+    (id: string, payment: PaymentRecord) => {
+      const before = milestones.find((m) => m.id === id);
+      if (!before || !(payment.amount > 0)) return;
+      setMilestones((cur) => cur.map((m) => (m.id === id ? { ...m, payments: [...m.payments, payment] } : m)));
+      const total = paidOf(before) + payment.amount;
+      log(
+        "payment",
+        `${before.title}: ${rupees(payment.amount)} received${payment.reference ? ` (ref ${payment.reference})` : ""}`,
+        "developer",
+        rupees(paidOf(before)),
+        `${rupees(total)} of ${rupees(before.amount)} paid`,
+      );
+    },
+    [milestones, log],
+  );
+
   /** Edit, dismiss, reopen or mark a finding resolved. History keeps every step; nothing is deleted. */
   const updateDispute = useCallback(
     (id: string, patch: Partial<Dispute>, action: "edit" | "dismiss" | "reopen" | "resolve") => {
@@ -1165,6 +1415,20 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setTasks,
     customReqs,
     setCustomReqs,
+    milestones,
+    terms,
+    setTerms,
+    addMilestone,
+    updateMilestone,
+    removeMilestone,
+    moveMilestone,
+    setWorkStatus,
+    addProof,
+    recordApproval,
+    createApprovalLink,
+    importApproval,
+    markInvoiced,
+    recordPayment,
     decideScopeChange,
     events,
     exportBackup,

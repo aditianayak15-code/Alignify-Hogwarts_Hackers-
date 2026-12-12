@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useHashReload } from "@/lib/useHashReload";
 import {
   decodePayload,
   encodePayload,
@@ -22,6 +23,7 @@ export default function AgreementPage() {
   const [copied, setCopied] = useState(false);
   const [tried, setTried] = useState(false);
 
+  useHashReload();
   useEffect(() => {
     const code = window.location.hash.slice(1);
     if (!code) {
@@ -139,6 +141,30 @@ export default function AgreementPage() {
           </>
         )}
       </section>
+
+      {payload.pay && payload.pay.ms.length > 0 && (
+        <section className="cpage__card agr__pay">
+          <h2 className="cpage__title cpage__title--small">Payment plan (₹{payload.pay.total.toLocaleString("en-IN")})</h2>
+          <p className="cpage__small">
+            Confirming this agreement also confirms this payment plan. Each payment is due within {payload.pay.days} days of its
+            invoice; work milestones are invoiced after you approve them. No payment is taken through this page.
+          </p>
+          <ol className="agr__paylist">
+            {payload.pay.ms.map((m, i) => (
+              <li key={i}>
+                <span className="agr__payname">
+                  {m.t}
+                  {m.k === "advance" && <em> · advance before work starts</em>}
+                  {m.k === "change" && <em> · approved change</em>}
+                </span>
+                <span className="agr__payamt">₹{m.a.toLocaleString("en-IN")}</span>
+                <span className="agr__paydue">{m.d ? `${m.k === "advance" ? "Due" : "Planned"} ${m.d}` : ""}</span>
+              </li>
+            ))}
+          </ol>
+          {payload.pay.note && <p className="cpage__small">Note: {payload.pay.note}</p>}
+        </section>
+      )}
 
       <label className="field cpage__name">
         <span>Your name</span>

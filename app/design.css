@@ -915,3 +915,360 @@ h3 {
     transition: none;
   }
 }
+
+/* =====================================================================
+   DELIVERY, APPROVAL AND THE FINAL RECORD
+   ===================================================================== */
+.delivery,
+.record {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(22px, 4vw, 44px) clamp(16px, 4vw, 48px) 60px;
+  display: grid;
+  gap: 18px;
+}
+.commit {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: var(--radius-sm);
+  border-left: 5px solid var(--mute);
+  background: var(--paper-2);
+  font-size: 0.92rem;
+  color: var(--ink-2);
+}
+.commit--unconfirmed,
+.commit--changed {
+  border-left-color: #d9a21b;
+  background: #fff6df;
+}
+.commit--confirmed {
+  border-left-color: var(--ok);
+  background: #eaf6ec;
+}
+.commit__btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.money {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.money__cell {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.money__cell b {
+  font-family: var(--grotesk);
+  font-weight: 700;
+  font-size: 1.3rem;
+  letter-spacing: -0.02em;
+}
+.money__cell span {
+  font: 600 0.68rem var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.money__cell--bad {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+}
+.money__cell--bad b {
+  color: var(--bad);
+}
+.money__cell--ok b {
+  color: var(--ok);
+}
+.delivery__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+.delivery__list,
+.delivery__side {
+  display: grid;
+  gap: 12px;
+}
+.delivery__side .side__card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+}
+.ms {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--dev);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+.ms--advance {
+  border-left-color: #d9a21b;
+}
+.ms--change {
+  border-left-color: var(--client);
+}
+.ms--approved {
+  border-left-color: var(--ok);
+}
+.ms__new {
+  border-left-color: var(--line);
+}
+.ms__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ms__kind {
+  font: 600 0.66rem var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.ms__title {
+  margin: 2px 0 0;
+  font-family: var(--grotesk);
+  font-weight: 650;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+.ms__money {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  flex: none;
+}
+.ms__money b {
+  font-family: var(--grotesk);
+  font-size: 1.2rem;
+}
+.ms__desc {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+.ms__meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.ms__late {
+  color: var(--bad);
+  font-weight: 700;
+}
+.ms__req {
+  font: 600 0.7rem var(--mono);
+  color: var(--dev);
+}
+.ms__list {
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  border-radius: 10px;
+  background: var(--paper-2);
+  font-size: 0.84rem;
+}
+.ms__list--bad {
+  background: #fbeeea;
+}
+.ms__list--ok {
+  background: #eaf6ec;
+}
+.ms__when {
+  color: var(--mute);
+  font-size: 0.76rem;
+}
+.ms__ok {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ok);
+}
+.ms__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.ms__form {
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.ms__links {
+  font-size: 0.8rem;
+}
+.ms__reqs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.ms__reqs legend {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-bottom: 6px;
+}
+.ms__side-title {
+  margin: 0;
+  font-family: var(--grotesk);
+  font-weight: 650;
+  font-size: 1rem;
+}
+.ms__changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+.ms__changes li {
+  display: grid;
+  gap: 6px;
+}
+.ms__changes .btn {
+  justify-self: start;
+}
+.ms__how {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.agr__pay .agr__paylist {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+.agr__paylist li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+}
+.agr__payname em {
+  font-style: normal;
+  color: var(--mute);
+  font-size: 0.85em;
+}
+.agr__payamt {
+  font-weight: 700;
+}
+.agr__paydue {
+  grid-column: 1 / -1;
+  font-size: 0.8rem;
+  color: var(--mute);
+}
+.apr__proof a {
+  font-weight: 600;
+}
+/* record */
+.rec {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.rec__step {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+.rec__step h2 {
+  font-family: var(--grotesk);
+  font-weight: 650;
+  font-size: 1.15rem;
+  margin: 0 0 6px;
+}
+.rec__sub,
+.rec__none {
+  margin: 0 0 8px;
+  font-size: 0.84rem;
+  color: var(--mute);
+}
+.rec__quote {
+  margin: 0;
+  padding: 12px 16px;
+  border-left: 3px solid var(--ink);
+  background: var(--paper-2);
+  white-space: pre-wrap;
+  font-size: 0.95rem;
+}
+.rec__list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.88rem;
+}
+.rec__list mark {
+  background: var(--warn-bg);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.rec__ms {
+  display: grid;
+  gap: 10px;
+}
+.rec__m p {
+  margin: 0 0 4px;
+}
+.rec__hist {
+  list-style: none;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.rec__time {
+  font: 500 0.72rem var(--mono);
+  color: var(--mute);
+}
+.rec__who {
+  font: 600 0.68rem var(--mono);
+  text-transform: uppercase;
+  color: var(--dev);
+}
+.rec__ft {
+  color: var(--ink-soft);
+}
+@media (max-width: 900px) {
+  .delivery__grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  .record .page-head .dcard__btns {
+    display: none;
+  }
+  .rec__hist {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* Text actions on milestone cards sit at the same size as the buttons beside them. */
+.ms .linkbtn { font-size: 0.82rem; align-self: center; }

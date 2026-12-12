@@ -15,10 +15,11 @@ const PAGES: Array<{ href: string; label: string; short: string; icon: IconName 
   { href: "/plan", label: "Plan and quote", short: "Plan", icon: "plan" },
   { href: "/brief", label: "Final brief", short: "Brief", icon: "brief" },
   { href: "/changes", label: "Scope check", short: "Scope", icon: "shield" },
+  { href: "/delivery", label: "Delivery and payments", short: "Delivery", icon: "coin" },
 ];
 
 /** Pages the client opens from a link: no developer tools around them. */
-const CLIENT_PAGES = ["/client", "/agreement"];
+const CLIENT_PAGES = ["/client", "/agreement", "/approve"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
