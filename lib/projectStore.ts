@@ -1,3 +1,4 @@
+import { normaliseDocs, normaliseEdits, type BriefEdits, type PlanDoc } from "./docs";
 import { z } from "zod";
 import type { BriefSection, ClientQ, QOverride, Task } from "./deliverables";
 import type { Milestone, PaymentTerms } from "./delivery";
@@ -63,6 +64,10 @@ export interface SavedProject {
   /** Payment plan and delivery: milestones with proof, approval and payments (tracking only). */
   milestones?: Milestone[];
   terms?: PaymentTerms;
+  /** The developer's own documents and instructions attached to the plan. */
+  planDocs?: PlanDoc[];
+  /** The developer's edits to the final brief (wording, extra sections). */
+  briefEdits?: BriefEdits | null;
 }
 
 export interface CustomReq {
@@ -156,6 +161,8 @@ export function normaliseProject(p: SavedProject): SavedProject {
       ? p.milestones.map((m) => ({ ...m, proof: m.proof ?? [], changeRequests: m.changeRequests ?? [], payments: m.payments ?? [], reqIds: m.reqIds ?? [] }))
       : [],
     terms: p.terms && typeof p.terms.payWithinDays === "number" ? p.terms : undefined,
+    planDocs: normaliseDocs(p.planDocs),
+    briefEdits: normaliseEdits(p.briefEdits),
   };
 }
 

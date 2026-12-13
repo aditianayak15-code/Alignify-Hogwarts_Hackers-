@@ -111,7 +111,12 @@ export function buildPlan(points: Point[]): ProjectPlan {
   return { lines, phases, hoursReady, hoursOpen, blocking, ready, open };
 }
 
-export function planMarkdown(plan: ProjectPlan, projectName: string, rate: number): string {
+export function planMarkdown(
+  plan: ProjectPlan,
+  projectName: string,
+  rate: number,
+  docs: Array<{ name: string; kind: "file" | "note"; text: string; truncated?: boolean }> = [],
+): string {
   const money = (hours: number) => `₹${(hours * rate).toLocaleString("en-IN")}`;
   return [
     `# Build plan — ${projectName}`,
@@ -140,5 +145,12 @@ export function planMarkdown(plan: ProjectPlan, projectName: string, rate: numbe
     "- Agree what 'done' means.",
     "- Agree the number of revision rounds.",
     "- Confirm the deadline and what happens if it moves.",
+    ...(docs.length
+      ? [
+          "",
+          "## Documents and instructions (added by the developer, not confirmed by the client)",
+          ...docs.flatMap((d) => ["", `### ${d.name}${d.kind === "file" ? " (file)" : ""}`, "", d.text + (d.truncated ? "\n\n…(shortened)" : "")]),
+        ]
+      : []),
   ].join("\n");
 }

@@ -3,77 +3,51 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import Creature from "@/components/Creature";
 import { useProject } from "@/components/ProjectProvider";
 
 /**
- * Landing: one screen. A creature in the weather of a project brief.
- * The slider (0..100) runs from stormy (unclear instructions) to sunny (an agreed brief);
- * the four workflow tags are points on the same scale, so slider and tags are one state.
+ * Landing: one screen. On the right, one client message turns into an agreed brief:
+ * the four workflow tags (Paste → Clarify → Agree → Build) show the same sheet at each step.
+ * It moves on by itself until the visitor picks a step (never with reduced motion).
  */
 type Stage = "paste" | "clarify" | "agree" | "build";
 
-const STAGES: Array<{ id: Stage; label: string; at: number; from: number; caption: string }> = [
-  { id: "paste", label: "Paste", at: 32, from: 24, caption: "Import the client's message or call." },
-  { id: "clarify", label: "Clarify", at: 56, from: 45, caption: "See what is confirmed, unclear or missing." },
-  { id: "agree", label: "Agree", at: 79, from: 68, caption: "Ask the client and collect their answers." },
-  { id: "build", label: "Build", at: 100, from: 90, caption: "Start from a brief you both agreed." },
+const STAGES: Array<{ id: Stage; label: string; caption: string }> = [
+  { id: "paste", label: "Paste", caption: "Import the client's message or call." },
+  { id: "clarify", label: "Clarify", caption: "See what is confirmed, unclear or missing." },
+  { id: "agree", label: "Agree", caption: "Ask the client and compare both answers." },
+  { id: "build", label: "Build", caption: "Start from a brief you both agreed." },
 ];
 
-function stageAt(v: number): Stage | null {
-  let s: Stage | null = null;
-  for (const st of STAGES) if (v >= st.from) s = st.id;
-  return s;
-}
-
-function weather(v: number) {
-  if (v < 24) return { word: "Stormy", text: "Unclear client instructions. Everyone is guessing." };
-  if (v < 45) return { word: "Drizzle", text: "A message is in. Plenty of “modern”, “soon” and “flexible”." };
-  if (v < 68) return { word: "Clearing", text: "Confirmed, unclear and missing points are labelled." };
-  if (v < 90) return { word: "Bright", text: "The client is answering. Both sides can see the gaps closing." };
-  return { word: "Sunny", text: "A brief both sides agreed. Build with confidence." };
-}
-
-/* Small floating marks around the creature: question marks that turn into checkmarks as it clears. */
-const MARKS = [
-  { x: 14, y: 22, t: 30 },
-  { x: 80, y: 16, t: 40 },
-  { x: 88, y: 52, t: 50 },
-  { x: 8, y: 58, t: 58 },
-  { x: 72, y: 74, t: 66 },
+type Row = { name: string; label: "Confirmed" | "Unclear" | "Missing"; found: string; client: string; agreed: string };
+const ROWS: Row[] = [
+  { name: "Pages", label: "Confirmed", found: "Home, menu, contact", client: "3 pages", agreed: "3 pages: home, menu, contact" },
+  { name: "Deadline", label: "Unclear", found: "“soon”", client: "20 January", agreed: "Live by 20 January" },
+  { name: "Budget", label: "Unclear", found: "“flexible”", client: "₹25,000", agreed: "₹25,000, 30% advance" },
+  { name: "Revisions", label: "Missing", found: "Not mentioned", client: "2 rounds", agreed: "2 rounds of changes" },
 ];
 
 export default function Landing() {
   const router = useRouter();
   const { newProject } = useProject();
-  const [v, setV] = useState(18);
-  const anim = useRef(0);
+  const [stage, setStage] = useState<Stage>("paste");
+  const [auto, setAuto] = useState(true);
   const [how, setHow] = useState<null | "freelancers" | "clients">(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const stage = stageAt(v);
-  const w = weather(v);
-  const m = v / 100;
+  const step = STAGES.findIndex((st) => st.id === stage);
 
-  /* Tags move the slider smoothly to their point; dragging stops any running move. */
-  function glideTo(target: number) {
-    cancelAnimationFrame(anim.current);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setV(target);
-      return;
-    }
-    const start = v;
-    const t0 = performance.now();
-    const dur = 650;
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / dur);
-      const e = 1 - Math.pow(1 - k, 3);
-      setV(Math.round(start + (target - start) * e));
-      if (k < 1) anim.current = requestAnimationFrame(step);
-    };
-    anim.current = requestAnimationFrame(step);
+  /* Walk through the steps on its own until the visitor picks one. */
+  useEffect(() => {
+    if (!auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = window.setTimeout(() => setStage(STAGES[(step + 1) % STAGES.length].id), stage === "build" ? 4200 : 3000);
+    return () => window.clearTimeout(t);
+  }, [auto, stage, step]);
+
+  function pick(id: Stage) {
+    setAuto(false);
+    setStage(id);
   }
-  useEffect(() => () => cancelAnimationFrame(anim.current), []);
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -88,7 +62,7 @@ export default function Landing() {
   }
 
   return (
-    <div className="land" style={{ "--m": m } as React.CSSProperties}>
+    <div className="land">
       <header className="land__nav">
         <Link href="/" className="land__brand" aria-label="Alignify home">
           <span className="land__logo" aria-hidden="true">
@@ -138,72 +112,79 @@ export default function Landing() {
           <p className="land__for">Made for freelancers, agencies and their clients.</p>
         </section>
 
-        <section className="land__stage" aria-label="From unclear conversations to shared understanding">
-          <div className="land__scene">
-            <div className="land__env" aria-hidden="true" />
-            <div className="land__creature">
-              <Creature size="full" mood={m} floor={-0.48} />
+        <section className="land__stage" aria-label="From one client message to an agreed brief">
+          <div
+            className="land__sheet"
+            data-stage={stage}
+            onMouseEnter={() => setAuto(false)}
+            onFocus={() => setAuto(false)}
+          >
+            <div className="land__sheet-head">
+              <span>Client · WhatsApp</span>
+              <span className="land__state" aria-live="polite">
+                {stage === "paste" && "Not reviewed yet"}
+                {stage === "clarify" && "1 confirmed · 2 unclear · 1 missing"}
+                {stage === "agree" && "Both sides answered"}
+                {stage === "build" && "4 of 4 agreed"}
+              </span>
             </div>
-
-            {/* question marks → checkmarks, then they fade as it turns sunny */}
-            {MARKS.map((mk, i) => {
-              const clear = v >= mk.t;
-              const fade = v >= 88 ? 0 : 1;
-              return (
-                <span
-                  key={i}
-                  className={clear ? "land__mark land__mark--ok" : "land__mark"}
-                  style={{ left: `${mk.x}%`, top: `${mk.y}%`, opacity: fade, animationDelay: `${i * 0.6}s` } as React.CSSProperties}
-                  aria-hidden="true"
-                >
-                  {clear ? "✓" : "?"}
-                </span>
-              );
-            })}
-
-            {/* what each workflow step shows */}
-            <div className={`land__ov land__ov--paste${stage === "paste" ? " is-on" : ""}`} aria-hidden={stage !== "paste"}>
-              <span className="land__msg-from">Client · WhatsApp</span>
-              “Need a modern site for our cafe, soon. Budget is flexible.”
+            <p className="land__msg">
+              “Need a <mark className="land__w land__w--warn">modern</mark> site for our cafe with{" "}
+              <mark className="land__w land__w--ok">home, menu and contact pages</mark>,{" "}
+              <mark className="land__w land__w--warn">soon</mark>. Budget is{" "}
+              <mark className="land__w land__w--warn">flexible</mark>.”
+            </p>
+            <div className="land__rows" role="table" aria-label="Project decisions">
+              {ROWS.map((r) => {
+                const done = stage === "agree" || stage === "build";
+                const chip = done ? "Agreed" : r.label;
+                return (
+                  <div className="land__row" role="row" key={r.name}>
+                    <span className="land__rname" role="cell">
+                      {r.name}
+                    </span>
+                    <span className="land__rval" role="cell">
+                      {stage === "paste" ? (
+                        <i className="land__skel" aria-label="Not reviewed yet" />
+                      ) : stage === "clarify" ? (
+                        r.found
+                      ) : stage === "agree" ? (
+                        <>
+                          <span className="land__who">Client</span> {r.client} <span className="land__who">· You</span> {r.client}{" "}
+                          <b className="land__tick">✓</b>
+                        </>
+                      ) : (
+                        <b>{r.agreed}</b>
+                      )}
+                    </span>
+                    <span role="cell">
+                      {stage !== "paste" && <span className={`land__chip land__chip--${chip.toLowerCase()}`}>{chip}</span>}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-            <div className={`land__ov land__ov--clarify${stage === "clarify" ? " is-on" : ""}`} aria-hidden={stage !== "clarify"}>
-              <span className="land__chip land__chip--ok">Pages · Confirmed</span>
-              <span className="land__chip land__chip--warn">Deadline · Unclear</span>
-              <span className="land__chip land__chip--miss">Revisions · Missing</span>
-            </div>
-            <div className={`land__ov land__ov--agree${stage === "agree" ? " is-on" : ""}`} aria-hidden={stage !== "agree"}>
-              <span className="land__party">Client ✓</span>
-              <svg className="land__link" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M4 30 C 90 4, 210 4, 296 30" pathLength={1} />
-              </svg>
-              <span className="land__party">Freelancer ✓</span>
-            </div>
-            <div className={`land__ov land__ov--build${stage === "build" ? " is-on" : ""}`} aria-hidden={stage !== "build"}>
-              <span className="land__done">✓</span> Brief agreed · ready to build
+            <div className="land__sheet-foot">
+              <span className="land__meter" aria-hidden="true">
+                <i style={{ width: `${[0, 25, 100, 100][step]}%` }} />
+              </span>
+              <span>
+                {stage === "build" ? (
+                  <>
+                    <b className="land__tick">✓</b> Brief agreed · ready to build
+                  </>
+                ) : stage === "agree" ? (
+                  "Every answer matches. Confirm the brief."
+                ) : stage === "clarify" ? (
+                  "3 questions for the client"
+                ) : (
+                  "Paste a message to begin"
+                )}
+              </span>
             </div>
           </div>
 
           <div className="land__control">
-            <p className="land__weather" aria-live="polite">
-              <b>{w.word}.</b> {w.text}
-            </p>
-            <div className="land__slider">
-              <span aria-hidden="true">Stormy</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={v}
-                onChange={(e) => {
-                  cancelAnimationFrame(anim.current);
-                  setV(Number(e.target.value));
-                }}
-                aria-label="Project clarity, from stormy to sunny"
-                aria-valuetext={`${w.word}. ${w.text}`}
-              />
-              <span aria-hidden="true">Sunny</span>
-            </div>
             <div className="land__flow" role="group" aria-label="Workflow">
               {STAGES.map((st, i) => (
                 <span key={st.id} className="land__step">
@@ -211,7 +192,7 @@ export default function Landing() {
                     type="button"
                     aria-pressed={stage === st.id}
                     className={stage === st.id ? "land__tag is-on" : "land__tag"}
-                    onClick={() => glideTo(st.at)}
+                    onClick={() => pick(st.id)}
                   >
                     {st.label}
                   </button>
@@ -223,9 +204,7 @@ export default function Landing() {
                 </span>
               ))}
             </div>
-            <p className="land__caption">
-              {stage ? STAGES.find((s) => s.id === stage)!.caption : "From unclear conversations to shared understanding."}
-            </p>
+            <p className="land__caption">{STAGES[step].caption}</p>
           </div>
         </section>
       </main>

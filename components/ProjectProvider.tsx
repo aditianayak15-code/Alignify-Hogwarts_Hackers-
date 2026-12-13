@@ -1,5 +1,6 @@
 "use client";
 
+import type { BriefEdits, PlanDoc } from "@/lib/docs";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { buildBrief, projectNameFrom } from "@/lib/brief";
 import type { BriefSection, ClientQ, QOverride, Task } from "@/lib/deliverables";
@@ -174,6 +175,13 @@ interface ProjectContextValue {
   milestones: Milestone[];
   terms: PaymentTerms;
   setTerms: (t: PaymentTerms) => void;
+
+  /* Developer's own documents on the plan, and edits to the final brief */
+  planDocs: PlanDoc[];
+  addPlanDoc: (d: Omit<PlanDoc, "id" | "addedAt">) => PlanDoc;
+  removePlanDoc: (id: string) => void;
+  briefEdits: BriefEdits | null;
+  saveBriefEdits: (e: BriefEdits | null, what: string) => void;
   addMilestone: (m: Pick<Milestone, "kind" | "title" | "description" | "amount" | "dueDate" | "reqIds"> & { fromChangeId?: string }) => void;
   updateMilestone: (id: string, patch: Partial<Pick<Milestone, "title" | "description" | "amount" | "dueDate" | "reqIds">>) => void;
   removeMilestone: (id: string) => void;
@@ -316,6 +324,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [customReqs, setCustomReqsState] = useState<CustomReq[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [terms, setTermsState] = useState<PaymentTerms>(DEFAULT_TERMS);
+  const [planDocs, setPlanDocs] = useState<PlanDoc[]>([]);
+  const [briefEdits, setBriefEdits] = useState<BriefEdits | null>(null);
   const [pendingAnalyze, setPendingAnalyze] = useState(false);
 
   /* True while a saved project is being loaded, so loading is not logged as a change. */
@@ -361,6 +371,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setCustomReqsState(project.customReqs ?? []);
     setMilestones(project.milestones ?? []);
     setTermsState(project.terms ?? DEFAULT_TERMS);
+    setPlanDocs(project.planDocs ?? []);
+    setBriefEdits(project.briefEdits ?? null);
   }
 
   /* Load once: the list (dropping entries whose data is gone) and the last open project. */
@@ -471,8 +483,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       customReqs,
       milestones,
       terms,
+      planDocs,
+      briefEdits,
     }),
-    [projectId, createdAt, message, data, chosen, replies, results, checked, clientAnswers, accepted, developerName, clientName, linkSentAt, replyAt, closedAt, archivedAt, events, links, versions, changes, importedReplies, disputes, commitments, depStatus, qOverrides, qCustom, briefDoc, tasks, customReqs, milestones, terms],
+    [planDocs, briefEdits, projectId, createdAt, message, data, chosen, replies, results, checked, clientAnswers, accepted, developerName, clientName, linkSentAt, replyAt, closedAt, archivedAt, events, links, versions, changes, importedReplies, disputes, commitments, depStatus, qOverrides, qCustom, briefDoc, tasks, customReqs, milestones, terms],
   );
 
   const stage = stageFor(currentRecord(new Date().toISOString()));
@@ -993,6 +1007,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setCustomReqsState([]);
     setMilestones([]);
     setTermsState(DEFAULT_TERMS);
+    setBriefEdits(null);
     setLinkSentAt(null);
     setReplyAt(null);
   }, []);
@@ -1125,6 +1140,35 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     (next: CustomReq[], what: string, from?: string, to?: string) => {
       setCustomReqsState(next);
       log("deliverable", what, "developer", from, to);
+    },
+    [log],
+  );
+
+  /* ---------------- plan documents and brief edits ---------------- */
+
+  const addPlanDoc = useCallback(
+    (d: Omit<PlanDoc, "id" | "addedAt">) => {
+      const doc: PlanDoc = { ...d, id: newRecordId("d"), addedAt: new Date().toISOString() };
+      setPlanDocs((cur) => [...cur, doc]);
+      log("document", d.kind === "file" ? `Document added to the plan: ${d.name}` : `Instruction added to the plan: ${d.name}`);
+      return doc;
+    },
+    [log],
+  );
+
+  const removePlanDoc = useCallback(
+    (id: string) => {
+      const doc = planDocs.find((d) => d.id === id);
+      setPlanDocs((cur) => cur.filter((d) => d.id !== id));
+      if (doc) log("document", `Removed from the plan: ${doc.name}`);
+    },
+    [planDocs, log],
+  );
+
+  const saveBriefEdits = useCallback(
+    (e: BriefEdits | null, what: string) => {
+      setBriefEdits(e);
+      log("brief", what);
     },
     [log],
   );
@@ -1418,6 +1462,11 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     milestones,
     terms,
     setTerms,
+    planDocs,
+    addPlanDoc,
+    removePlanDoc,
+    briefEdits,
+    saveBriefEdits,
     addMilestone,
     updateMilestone,
     removeMilestone,

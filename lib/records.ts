@@ -15,6 +15,7 @@ export type EventType =
   | "signoff"
   | "signoff-undone"
   | "agreement"
+  | "document"
   | "client-confirmed"
   | "scope-checked"
   | "scope-approved"
