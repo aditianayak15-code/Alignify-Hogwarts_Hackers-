@@ -10,13 +10,6 @@ A bright, ivory-and-orange frontend for Alignify. Great work starts with alignme
    npm install
    ```
 
-2. Create `.env.local` with your Gemini key:
-
-   ```env
-   GEMINI_API_KEY=your_key_here
-   GEMINI_MODEL=gemini-3.5-flash-lite
-   ```
-
 3. Start the dev server:
 
    ```bash
