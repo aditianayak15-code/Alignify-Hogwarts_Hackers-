@@ -1,5 +1,12 @@
 import type { Metadata } from "next";
+import "@fontsource/instrument-serif/latin-400.css";
+import "@fontsource/instrument-serif/latin-400-italic.css";
+import "@fontsource-variable/bricolage-grotesque/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
+import "@fontsource-variable/caveat/index.css";
+import "@fontsource-variable/instrument-sans/index.css";
 import "./globals.css";
+import "./design.css";
 import AppShell from "@/components/AppShell";
 import { ProjectProvider } from "@/components/ProjectProvider";
 
@@ -12,7 +19,7 @@ export const metadata: Metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f6f1e7",
+  themeColor: "#0b0c10",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

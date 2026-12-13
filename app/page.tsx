@@ -2,228 +2,275 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { useProject } from "@/components/ProjectProvider";
-import { statusOf } from "@/lib/records";
 
-const STEPS = [
-  { n: "01", title: "Speak or paste", text: "Record the client call or paste their message." },
-  { n: "02", title: "Review", text: "11 decisions marked confirmed, unclear or missing." },
-  { n: "03", title: "Ask the client", text: "One link. They answer on their phone." },
-  { n: "04", title: "Sign off", text: "Both sides confirm each answer." },
-  { n: "05", title: "Final brief", text: "Plan, quote and a PDF to sign." },
+/**
+ * Landing: one screen. On the right, one client message turns into an agreed brief:
+ * the four workflow tags (Paste → Clarify → Agree → Build) show the same sheet at each step.
+ * It moves on by itself until the visitor picks a step (never with reduced motion).
+ */
+type Stage = "paste" | "clarify" | "agree" | "build";
+
+const STAGES: Array<{ id: Stage; label: string; caption: string }> = [
+  { id: "paste", label: "Paste", caption: "Import the client's message or call." },
+  { id: "clarify", label: "Clarify", caption: "See what is confirmed, unclear or missing." },
+  { id: "agree", label: "Agree", caption: "Ask the client and compare both answers." },
+  { id: "build", label: "Build", caption: "Start from a brief you both agreed." },
 ];
 
-function when(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
+type Row = { name: string; label: "Confirmed" | "Unclear" | "Missing"; found: string; client: string; agreed: string };
+const ROWS: Row[] = [
+  { name: "Pages", label: "Confirmed", found: "Home, menu, contact", client: "3 pages", agreed: "3 pages: home, menu, contact" },
+  { name: "Deadline", label: "Unclear", found: "“soon”", client: "20 January", agreed: "Live by 20 January" },
+  { name: "Budget", label: "Unclear", found: "“flexible”", client: "₹25,000", agreed: "₹25,000, 30% advance" },
+  { name: "Revisions", label: "Missing", found: "Not mentioned", client: "2 rounds", agreed: "2 rounds of changes" },
+];
 
-/** A small picture of the product at work: message in, labels out, client answers, brief agreed. */
-function ProductPreview() {
-  return (
-    <div className="pp" aria-label="Preview: Alignify reviewing a client message">
-      <div className="pp__window">
-        <div className="pp__bar">
-          <span className="pp__dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="pp__url">alignify · Review the message</span>
-        </div>
-
-        <div className="pp__body">
-          <div className="pp__msg">
-            <p className="pp__kicker">Client&apos;s message</p>
-            <p className="pp__quote">
-              “We need a website for our cafe. It should look <mark className="pp__hl pp__hl--warn">modern</mark>, be ready{" "}
-              <mark className="pp__hl pp__hl--warn">soon</mark>. Budget is <mark className="pp__hl pp__hl--ok">₹40,000</mark>.”
-            </p>
-          </div>
-
-          <ul className="pp__list">
-            <li>
-              <span className="pp__name">Budget</span>
-              <span className="pp__val">₹40,000</span>
-              <span className="pp__pill pp__pill--ok">Confirmed</span>
-            </li>
-            <li>
-              <span className="pp__name">Deadline</span>
-              <span className="pp__val">“soon”</span>
-              <span className="pp__pill pp__pill--warn">Unclear</span>
-            </li>
-            <li>
-              <span className="pp__name">Look and feel</span>
-              <span className="pp__val">“modern”</span>
-              <span className="pp__pill pp__pill--warn">Unclear</span>
-            </li>
-            <li>
-              <span className="pp__name">Revisions</span>
-              <span className="pp__val">not said</span>
-              <span className="pp__pill pp__pill--bad">Missing</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="pp__phone" aria-hidden="true">
-        <p className="pp__phone-top">Client · on their phone</p>
-        <p className="pp__phone-q">When should the site go live?</p>
-        <span className="pp__opt pp__opt--on">By 15 March</span>
-        <span className="pp__opt">Neither, I&apos;ll write my own</span>
-        <span className="pp__opt pp__opt--later">Not decided yet</span>
-      </div>
-
-      <div className="pp__brief" aria-hidden="true">
-        <span className="pp__stamp">✓</span>
-        <div>
-          <p className="pp__brief-title">Agreed brief</p>
-          <p className="pp__brief-sub">Deadline: 15 March · signed by both</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function HomePage() {
+export default function Landing() {
   const router = useRouter();
-  const { hydrated, projects, newProject, openProject } = useProject();
+  const { newProject } = useProject();
+  const [stage, setStage] = useState<Stage>("paste");
+  const [auto, setAuto] = useState(true);
+  const [how, setHow] = useState<null | "freelancers" | "clients">(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const active = projects.filter((p) => statusOf(p) === "Open");
-  const closed = projects.filter((p) => statusOf(p) === "Closed");
-  const agreed = projects.filter((p) => statusOf(p) !== "Archived").reduce((sum, p) => sum + p.confirmed, 0);
-  const waiting = active.filter((p) => p.stage === "Clarification").length;
-  const recent = [...active, ...closed]
-    .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
-    .slice(0, 4);
+  const step = STAGES.findIndex((st) => st.id === stage);
 
-  function startNew(href: string) {
+  /* Walk through the steps on its own until the visitor picks one. */
+  useEffect(() => {
+    if (!auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = window.setTimeout(() => setStage(STAGES[(step + 1) % STAGES.length].id), stage === "build" ? 4200 : 3000);
+    return () => window.clearTimeout(t);
+  }, [auto, stage, step]);
+
+  function pick(id: Stage) {
+    setAuto(false);
+    setStage(id);
+  }
+
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
+    if (how && !d.open) d.showModal();
+    if (!how && d.open) d.close();
+  }, [how]);
+
+  function start() {
     newProject();
-    router.push(href);
+    router.push("/workspace");
   }
 
   return (
-    <main className="home2">
-      <section className="home2__hero">
-        <div className="home2__copy rise">
-          <p className="eyebrow">
-            <span className="eyebrow__dot" aria-hidden="true" />
-            For freelancers, agencies and their clients
-          </p>
-          <h1 className="hero__title">
-            Settle it <em>before</em> you build it.
+    <div className="land">
+      <header className="land__nav">
+        <Link href="/" className="land__brand" aria-label="Alignify home">
+          <span className="land__logo" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          <span className="land__word">Alignify</span>
+        </Link>
+        <nav className="land__links" aria-label="Main">
+          <button type="button" className="land__hide-xs" onClick={() => setHow("freelancers")}>
+            How it works
+          </button>
+          <button type="button" className="land__hide-sm" onClick={() => setHow("freelancers")}>
+            For freelancers
+          </button>
+          <button type="button" className="land__hide-sm" onClick={() => setHow("clients")}>
+            For clients
+          </button>
+          <Link href="/projects" className="land__hide-sm">
+            My projects
+          </Link>
+          <button type="button" className="land__cta" onClick={start}>
+            Start aligning <span aria-hidden="true">→</span>
+          </button>
+        </nav>
+      </header>
+
+      <main className="land__hero">
+        <section className="land__copy" aria-labelledby="land-title">
+          <p className="land__eyebrow">The clarity workspace for freelancers</p>
+          <h1 className="land__title" id="land-title">
+            Less guessing.
+            <br />
+            More <em>aligned</em>.
           </h1>
-          <p className="home2__lede">
-            Turn a vague client message into a brief you both sign. Alignify finds what is clear, unclear or missing,
-            asks the client with one link, and keeps only what you both agree.
+          <p className="land__lede">
+            Turn vague client conversations into clear requirements, agreed expectations and projects that start right.
           </p>
-          <ul className="home2__features" aria-label="What Alignify offers">
-            <li>Voice in English, Hindi and Hinglish</li>
-            <li>11 decisions checked, with proof</li>
-            <li>Client answers by one link</li>
-            <li>Signed brief and quote as PDF</li>
-          </ul>
-          <div className="home2__actions">
-            <button type="button" className="btn btn--primary" onClick={() => startNew("/workspace")}>
-              Start a new project
+          <div className="land__actions">
+            <button type="button" className="land__btn" onClick={start}>
+              Start a project <span aria-hidden="true">→</span>
             </button>
-            <button type="button" className="btn btn--ghost" onClick={() => startNew("/capture")}>
-              Record a client call
+            <button type="button" className="land__btn land__btn--quiet" onClick={() => setHow("freelancers")}>
+              See how it works
             </button>
           </div>
-        </div>
+          <p className="land__for">Made for freelancers, agencies and their clients.</p>
+        </section>
 
-        <div className="home2__figure rise" style={{ animationDelay: "90ms" }}>
-          <ProductPreview />
-        </div>
-      </section>
-
-      <section className="home2__grid">
-        <div className="dash">
-          <div className="dash__head">
-            <h2 className="dash__title">Your dashboard</h2>
-            <Link className="link-btn" href="/projects">
-              All projects
-            </Link>
-          </div>
-
-          <div className="dash__stats">
-            <div className="dash__stat">
-              <b>{hydrated ? active.length : "–"}</b>
-              <span>Open projects</span>
+        <section className="land__stage" aria-label="From one client message to an agreed brief">
+          <div
+            className="land__sheet"
+            data-stage={stage}
+            onMouseEnter={() => setAuto(false)}
+            onFocus={() => setAuto(false)}
+          >
+            <div className="land__sheet-head">
+              <span>Client · WhatsApp</span>
+              <span className="land__state" aria-live="polite">
+                {stage === "paste" && "Not reviewed yet"}
+                {stage === "clarify" && "1 confirmed · 2 unclear · 1 missing"}
+                {stage === "agree" && "Both sides answered"}
+                {stage === "build" && "4 of 4 agreed"}
+              </span>
             </div>
-            <div className="dash__stat">
-              <b>{hydrated ? waiting : "–"}</b>
-              <span>Waiting for client</span>
-            </div>
-            <div className="dash__stat">
-              <b>{hydrated ? agreed : "–"}</b>
-              <span>Decisions agreed</span>
-            </div>
-            <div className="dash__stat">
-              <b>{hydrated ? closed.length : "–"}</b>
-              <span>Closed</span>
-            </div>
-          </div>
-
-          {hydrated && recent.length === 0 ? (
-            <div className="dash__empty">
-              <p>No projects yet. Start with the client&apos;s message, typed or spoken.</p>
-              <button type="button" className="btn btn--small btn--primary" onClick={() => startNew("/workspace")}>
-                Start your first project
-              </button>
-            </div>
-          ) : (
-            <ul className="dash__list">
-              {recent.map((project) => {
-                const percent = project.total ? Math.round((project.confirmed / project.total) * 100) : 0;
+            <p className="land__msg">
+              “Need a <mark className="land__w land__w--warn">modern</mark> site for our cafe with{" "}
+              <mark className="land__w land__w--ok">home, menu and contact pages</mark>,{" "}
+              <mark className="land__w land__w--warn">soon</mark>. Budget is{" "}
+              <mark className="land__w land__w--warn">flexible</mark>.”
+            </p>
+            <div className="land__rows" role="table" aria-label="Project decisions">
+              {ROWS.map((r) => {
+                const done = stage === "agree" || stage === "build";
+                const chip = done ? "Agreed" : r.label;
                 return (
-                  <li key={project.id} className={project.closedAt ? "dash__row dash__row--closed" : "dash__row"}>
-                    <div className="dash__info">
-                      <p className="dash__name">{project.name}</p>
-                      <p className="dash__meta">
-                        <span className={project.closedAt ? "dash__status dash__status--closed" : "dash__status"}>
-                          {project.closedAt ? "Completed" : project.stage}
-                        </span>
-                        · {project.confirmed}/{project.total} agreed · {when(project.updatedAt)}
-                      </p>
-                    </div>
-                    <div className="dash__bar" aria-hidden="true">
-                      <i style={{ width: `${percent}%` }} />
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn--small btn--ghost"
-                      onClick={() => {
-                        openProject(project.id);
-                        router.push(project.closedAt ? "/brief" : "/workspace");
-                      }}
-                    >
-                      Open
-                    </button>
-                  </li>
+                  <div className="land__row" role="row" key={r.name}>
+                    <span className="land__rname" role="cell">
+                      {r.name}
+                    </span>
+                    <span className="land__rval" role="cell">
+                      {stage === "paste" ? (
+                        <i className="land__skel" aria-label="Not reviewed yet" />
+                      ) : stage === "clarify" ? (
+                        r.found
+                      ) : stage === "agree" ? (
+                        <>
+                          <span className="land__who">Client</span> {r.client} <span className="land__who">· You</span> {r.client}{" "}
+                          <b className="land__tick">✓</b>
+                        </>
+                      ) : (
+                        <b>{r.agreed}</b>
+                      )}
+                    </span>
+                    <span role="cell">
+                      {stage !== "paste" && <span className={`land__chip land__chip--${chip.toLowerCase()}`}>{chip}</span>}
+                    </span>
+                  </div>
                 );
               })}
-            </ul>
-          )}
-        </div>
+            </div>
+            <div className="land__sheet-foot">
+              <span className="land__meter" aria-hidden="true">
+                <i style={{ width: `${[0, 25, 100, 100][step]}%` }} />
+              </span>
+              <span>
+                {stage === "build" ? (
+                  <>
+                    <b className="land__tick">✓</b> Brief agreed · ready to build
+                  </>
+                ) : stage === "agree" ? (
+                  "Every answer matches. Confirm the brief."
+                ) : stage === "clarify" ? (
+                  "3 questions for the client"
+                ) : (
+                  "Paste a message to begin"
+                )}
+              </span>
+            </div>
+          </div>
 
-        <aside className="steps-card" aria-label="How Alignify works">
-          <p className="steps-card__kicker">How it works</p>
-          <ol className="steps-card__list">
-            {STEPS.map((step) => (
-              <li key={step.n}>
-                <span className="steps-card__n">{step.n}</span>
-                <div>
-                  <p className="steps-card__title">{step.title}</p>
-                  <p className="steps-card__text">{step.text}</p>
-                </div>
+          <div className="land__control">
+            <div className="land__flow" role="group" aria-label="Workflow">
+              {STAGES.map((st, i) => (
+                <span key={st.id} className="land__step">
+                  <button
+                    type="button"
+                    aria-pressed={stage === st.id}
+                    className={stage === st.id ? "land__tag is-on" : "land__tag"}
+                    onClick={() => pick(st.id)}
+                  >
+                    {st.label}
+                  </button>
+                  {i < STAGES.length - 1 && (
+                    <span className="land__arrow" aria-hidden="true">
+                      →
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
+            <p className="land__caption">{STAGES[step].caption}</p>
+          </div>
+        </section>
+      </main>
+
+      <dialog
+        ref={dialogRef}
+        className="land__dialog"
+        aria-labelledby="how-title"
+        onClose={() => setHow(null)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setHow(null);
+        }}
+      >
+        <div className="land__dbox">
+          <div className="land__dhead">
+            <h2 id="how-title">How Alignify works</h2>
+            <button type="button" className="land__close" onClick={() => setHow(null)} aria-label="Close">
+              ×
+            </button>
+          </div>
+          <div className="land__dtabs" role="tablist" aria-label="For whom">
+            <button type="button" role="tab" aria-selected={how === "freelancers"} onClick={() => setHow("freelancers")}>
+              For freelancers
+            </button>
+            <button type="button" role="tab" aria-selected={how === "clients"} onClick={() => setHow("clients")}>
+              For clients
+            </button>
+          </div>
+          {how === "clients" ? (
+            <ol className="land__steps">
+              <li>
+                <b>Open the link.</b> Your freelancer sends one link. No account, no app.
               </li>
-            ))}
-          </ol>
-        </aside>
-      </section>
-    </main>
+              <li>
+                <b>Answer a few questions.</b> Only the points your message left open, on your phone.
+              </li>
+              <li>
+                <b>Confirm the agreement.</b> See exactly what will be built and confirm it, or ask a question first.
+              </li>
+            </ol>
+          ) : (
+            <ol className="land__steps">
+              <li>
+                <b>Paste or record.</b> The client&apos;s message, or the call in English, Hindi or Hinglish.
+              </li>
+              <li>
+                <b>Clarify.</b> Eleven project decisions marked confirmed, unclear or missing, with the client&apos;s exact words.
+              </li>
+              <li>
+                <b>Agree.</b> Send one link. The client answers; you accept, and both sides confirm each version.
+              </li>
+              <li>
+                <b>Build.</b> A brief you both agreed, with a plan, quote and checklist. Scope changes are checked against it.
+              </li>
+            </ol>
+          )}
+          <div className="land__dfoot">
+            <button type="button" className="land__btn" onClick={start}>
+              Start a project <span aria-hidden="true">→</span>
+            </button>
+            <Link href="/projects" className="land__btn land__btn--quiet">
+              My projects
+            </Link>
+          </div>
+        </div>
+      </dialog>
+    </div>
   );
 }

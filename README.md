@@ -32,6 +32,11 @@ Alignify guides you through five steps, shown at the top of every page.
    - **Planning**: dependencies from fixed rules, labelled as suggestions. For example, online ordering needs a catalogue, cart, checkout, payment method and order notifications; each part shows whether the client mentioned it, and you mark it Needed, Not needed or Ask the client. Also shows which decisions are waiting on another one.
    - **Brief & questions**: client questions ranked Critical / High / Medium / Low, each with why it matters and what triggered it (edit, add, remove, mark answered, copy one or all); an editable brief (edit, add and remove sections, restore the generated version, copy, export .md or Word) where open points say *To be confirmed*; and a deliverables checklist (add, edit, delete, complete, reopen, reorder, filter, copy, export CSV). The checklist never assigns a responsible person you did not enter.
 
+9. **Delivery and payments** (tracking only — no money moves through Alignify). Split the work into an optional advance and paid milestones, each linked to the agreed requirements. The payment plan travels with the agreement version, so the client confirms the scope and the payment plan together; if any amount changes afterwards, the page says it needs confirming again. Each milestone moves *Planned → In progress → Delivered → Approved* (or *Changes requested*): add delivery proof (a link and a note), send the client an **approval link**, and the client approves or asks for changes on their phone. Then mark it invoiced and record payments (part or full, with a reference). Unpaid invoices past the agreed terms show as **Overdue**. Approved scope changes can be priced and added as new milestones.
+10. **Edit the final brief.** On the Brief page, **Edit brief** lets you change the title, add a summary, reword agreed answers and open questions, add your own sections (for example *Hosting and handover*) and change the sign-off text. An answer you reword is marked *Edited by you — confirm the new wording with the client*, so an edit never passes as the client's agreement. **Reset to generated** brings back the original. Edits are kept with the project and logged in its history.
+11. **Documents and instructions on the plan.** Add a spec, style guide or your own build instructions to the Plan page: drop a file (.txt, .md, .csv or .docx, up to 2 MB) on the upload button, choose one, or type an instruction. The text is read in the browser, listed with the plan and included in the plan download, labelled as your material, not as agreed requirements. PDFs are not read yet; paste their text instead.
+12. **Project record.** One page with the original request, requirements, every agreement version and who confirmed it, milestones with proof, approvals and payments, scope changes and the full history. Export as .md or print.
+
 **Also:** contradiction warnings on the review (for example "simple" plus payments and login, a tiny budget for a big scope, or two different budgets), each showing the client's own words; a permanent **project history** (who did what, when, with before → after values); and **My projects** with Open / Closed / Archived, search, sorting, the project's stage (New request → Brief created → Clarification → Agreement → Active project → Completed) and backup download/import.
 
 ## ⚖️ How labels are decided
@@ -45,6 +50,30 @@ The AI never chooses a label. It only suggests quotes from the message and possi
 | **Confirmed** | It is mentioned, exactly one answer fits, and there is no vague word |
 
 Every quote is checked against the original message (`lib/quotes.ts`), so the AI cannot invent what the client said. If Gemini is unavailable, rule-based backup logic (`lib/backup.ts`) reviews the message using the same labelling rules, and the page says why the AI was not used.
+
+## 🏗️ Architecture and main technical decisions
+
+```
+Browser (Next.js pages, React)                     Server (Next.js API routes)          Google Gemini
+──────────────────────────────                     ───────────────────────────          ─────────────
+Paste / record ─────────────────────────────────▶  /api/analyze, /api/transcribe ────▶  model (JSON)
+                                                      │  Zod validation of every reply
+Rules decide labels (lib/labels.ts)  ◀──────────────  ┘  quotes checked against the message
+Brief, checklist, questions, plan (lib/*)             (lib/backup.ts if AI unavailable)
+localStorage (alignify.v1.*)  ── no database
+Client links: data compressed into the URL #hash ──▶ /client, /agreement, /approve (client's phone)
+Reply links  ◀──────────────────────────────────────  client sends back a link ─▶ /reply imports it
+```
+
+| Decision | Why |
+|---|---|
+| The AI suggests quotes; fixed rules choose the label | The problem statement says assumptions must never look like facts. Rules are testable; a model is not. |
+| Every quote is matched against the original text | Stops the AI from inventing what the client said. |
+| Zod schema on every AI reply, item by item | One bad item is dropped instead of breaking the whole review. |
+| Rule-based backup when Gemini fails | The core workflow works with no API key and no network to Google. |
+| No database, data in the browser | No accounts needed, nothing about the client stored on a server. Trade-off: data lives in one browser (backup file to move it). |
+| Client data inside the link after `#` | Browsers never send the `#` part to the server, so the client flow needs no backend; links expire and can be revoked. |
+| Payments are tracked only | Real payments would need a gateway, KYC and legal terms; tracking is honest about what is and isn't done. |
 
 ## 🔒 Privacy
 
@@ -60,6 +89,7 @@ Every quote is checked against the original message (`lib/quotes.ts`), so the AI
 | Area | Tools / Technologies |
 |---|---|
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, CSS |
+| Design | A one-screen landing page where a sample client message turns into an agreed brief across the Paste → Clarify → Agree → Build steps; an SVG “membrane” upload button on the Plan page; self-hosted fonts via Fontsource (Instrument Sans, Instrument Serif, Bricolage Grotesque, JetBrains Mono, Caveat) |
 | Backend | Next.js API routes (`/api/analyze`, `/api/compare`, `/api/transcribe`, `/api/tidy`, `/api/scope`, `/api/disputes` (Brief Stress Test), `/api/ai-status`) |
 | AI / LLM | Google Gemini API (`gemini-3.5-flash-lite`, with fallback models) |
 | Validation | Zod schemas for every AI response |
@@ -73,7 +103,7 @@ Every quote is checked against the original message (`lib/quotes.ts`), so the AI
 
 - **Manus** generated an early version of the frontend UI.
 - **Google Gemini API** powers the message review and the comparison of answers inside the app.
-- **Claude (Anthropic)** helped write and debug code (voice capture, Gemini setup, labelling rules, the client-link workflow, saved projects and the printable brief), design the illustrations and logo concepts, and draft this README.
+- **Claude (Anthropic)** wrote a large share of the code with us, from our specifications and decisions: voice capture, Gemini setup, labelling rules, the client-link workflow, saved projects, the printable brief, the tabbed review workspace (readiness report, Brief Stress Test, agreement tracking, dependencies, editable brief and checklist), the landing page, the plan documents upload and brief editing, delivery and payment tracking, the project record, and most of the automated tests. It also helped design the illustrations and logo concepts and draft this README.
 - **ChatGPT** helped us brainstorm and refine our solution to the BriefReady problem statement.
 - **NotebookLM** helped with research and documentation.
 
@@ -117,10 +147,21 @@ Open **http://localhost:5300**. To check Gemini, open **http://localhost:5300/ap
 ## 🧪 Tests
 
 ```bash
-npm test          # 50 automated tests: labels, quotes, links, voice, contradictions, scope check, stress test, readiness, commitments, dependencies, brief, checklist, backups
+npm test          # 66 automated tests: labels, quotes, links, voice, contradictions, scope check, stress test, readiness, commitments, dependencies, brief, checklist, backups, payment states and commitments, reading Word and text documents
 npm run typecheck # TypeScript
 npm run build     # production build
 ```
+
+Browser end-to-end checks (Playwright, run during development) cover the full flow — paste → review → client link → agreement → milestones → client approval → payment → record — plus the landing page and phone layouts.
+
+## ⚠️ Known limitations
+
+- No accounts or login: projects live in one browser (use the backup file to move them).
+- Reply links must be opened in the browser where the project is saved.
+- A link already opened cannot be unsent; revoking only refuses its replies.
+- Payments are tracked, not processed. Approvals and confirmations are recorded agreements, not legal e-signatures.
+- AI quality depends on Gemini; without a key, the rule-based review is used.
+- Plan documents: only .txt, .md, .csv and .docx are read (no PDFs or scanned images yet), and their text is stored in the browser.
 
 ## 🔑 Credentials
 

@@ -1,5 +1,7 @@
+import { normaliseDocs, normaliseEdits, type BriefEdits, type PlanDoc } from "./docs";
 import { z } from "zod";
 import type { BriefSection, ClientQ, QOverride, Task } from "./deliverables";
+import type { Milestone, PaymentTerms } from "./delivery";
 import type { DisputeSet } from "./disputes";
 import type { AgreementVersion, HistoryEvent, ScopeChange, ShareLink } from "./records";
 import type { AnalyzeResponse, CompareResponse } from "./types";
@@ -59,6 +61,13 @@ export interface SavedProject {
   tasks?: Task[] | null;
   /** Requirements the developer added. Never treated as the client's words. */
   customReqs?: CustomReq[];
+  /** Payment plan and delivery: milestones with proof, approval and payments (tracking only). */
+  milestones?: Milestone[];
+  terms?: PaymentTerms;
+  /** The developer's own documents and instructions attached to the plan. */
+  planDocs?: PlanDoc[];
+  /** The developer's edits to the final brief (wording, extra sections). */
+  briefEdits?: BriefEdits | null;
 }
 
 export interface CustomReq {
@@ -148,6 +157,12 @@ export function normaliseProject(p: SavedProject): SavedProject {
     briefDoc: p.briefDoc && Array.isArray(p.briefDoc.sections) ? p.briefDoc : null,
     tasks: Array.isArray(p.tasks) ? p.tasks : null,
     customReqs: Array.isArray(p.customReqs) ? p.customReqs : [],
+    milestones: Array.isArray(p.milestones)
+      ? p.milestones.map((m) => ({ ...m, proof: m.proof ?? [], changeRequests: m.changeRequests ?? [], payments: m.payments ?? [], reqIds: m.reqIds ?? [] }))
+      : [],
+    terms: p.terms && typeof p.terms.payWithinDays === "number" ? p.terms : undefined,
+    planDocs: normaliseDocs(p.planDocs),
+    briefEdits: normaliseEdits(p.briefEdits),
   };
 }
 

@@ -15,15 +15,19 @@ const PAGES: Array<{ href: string; label: string; short: string; icon: IconName 
   { href: "/plan", label: "Plan and quote", short: "Plan", icon: "plan" },
   { href: "/brief", label: "Final brief", short: "Brief", icon: "brief" },
   { href: "/changes", label: "Scope check", short: "Scope", icon: "shield" },
+  { href: "/delivery", label: "Delivery and payments", short: "Delivery", icon: "coin" },
 ];
 
 /** Pages the client opens from a link: no developer tools around them. */
-const CLIENT_PAGES = ["/client", "/agreement"];
+const CLIENT_PAGES = ["/client", "/agreement", "/approve"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
   const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
+
+  /* The landing page has its own minimal navigation; the app frame starts once you begin. */
+  if (pathname === "/") return <>{children}</>;
 
   if (clientView) {
     return (
@@ -69,7 +73,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <span className="rail__dot" title="Server ready" aria-label="Server ready" />
       </aside>
 
-      <div className="shell">
+      <div className={pathname === "/" ? "shell shell--home" : "shell"}>
         <header className="topbar">
           <span className="brand">
             <span className="brand__word">Alignify</span>

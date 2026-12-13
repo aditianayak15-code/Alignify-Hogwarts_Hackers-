@@ -28,6 +28,8 @@ export default function BriefEditor() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [copied, setCopied] = useState(false);
+  /* "Edit brief": every section editable at once; null when not editing the whole brief. */
+  const [all, setAll] = useState<BriefSection[] | null>(null);
 
   const generated = useMemo(
     () =>
@@ -48,15 +50,77 @@ export default function BriefEditor() {
 
   return (
     <section className="side__card bedit" aria-labelledby="bedit-title">
-      <div className="side__head">
+      <div className="side__head bedit__head">
         <h3 id="bedit-title">Project brief</h3>
         <span className="side__tag">{edited ? "edited by you" : "follows the project live"}</span>
+        {all === null && (
+          <button
+            type="button"
+            className="btn btn--small btn--ink bedit__editall"
+            onClick={() => {
+              setEditing(null);
+              setAll(sections.map((x) => ({ ...x })));
+            }}
+          >
+            Edit brief
+          </button>
+        )}
       </div>
       <p className="bedit__note">
         Built only from the client&apos;s words and agreed answers. {tbc > 0 ? `${tbc} section${tbc === 1 ? " has" : "s have"} points marked "${TBC}". ` : ""}
         Editing the text does not change what is agreed: readiness comes from the agreed decisions.
       </p>
 
+      {all !== null ? (
+        <form
+          className="bedit__all"
+          aria-label="Edit the whole brief"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = all.filter((x) => x.title.trim() || x.body.trim()).map((x) => ({ ...x, title: x.title.trim() || "Untitled section" }));
+            save(next, "Brief edited by the developer");
+            setAll(null);
+          }}
+        >
+          {all.map((x, i) => (
+            <fieldset className="bedit__field" key={x.id}>
+              <legend className="visually-hidden">Section {i + 1}</legend>
+              <div className="bedit__fieldhead">
+                <span>{i + 1}.</span>
+                <input
+                  value={x.title}
+                  maxLength={80}
+                  aria-label={`Heading of section ${i + 1}`}
+                  onChange={(e) => setAll(all.map((y) => (y.id === x.id ? { ...y, title: e.target.value } : y)))}
+                />
+                <button type="button" className="linkbtn linkbtn--bad" onClick={() => setAll(all.filter((y) => y.id !== x.id))}>
+                  Remove
+                </button>
+              </div>
+              <textarea
+                rows={Math.min(10, Math.max(3, x.body.split("\n").length + 1))}
+                maxLength={3000}
+                value={x.body}
+                aria-label={`Text of section ${i + 1}`}
+                onChange={(e) => setAll(all.map((y) => (y.id === x.id ? { ...y, body: e.target.value } : y)))}
+              />
+            </fieldset>
+          ))}
+          <div className="dcard__btns">
+            <button type="button" className="btn btn--small btn--ghost" onClick={() => setAll([...all, { id: `s-${Date.now().toString(36)}`, title: "", body: "" }])}>
+              + Add section
+            </button>
+            <span className="bedit__spacer" />
+            <button type="button" className="btn btn--small btn--ghost" onClick={() => setAll(null)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn--small btn--ink">
+              Save brief
+            </button>
+          </div>
+        </form>
+      ) : (
+      <>
       <div className="bedit__sections">
         {sections.map((s, i) => (
           <div className="bsec" key={s.id}>
@@ -216,6 +280,8 @@ export default function BriefEditor() {
             </button>
           ))}
       </div>
+      </>
+      )}
     </section>
   );
 }
