@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useHashReload } from "@/lib/useHashReload";
 import {
   decodePayload,
   encodePayload,
@@ -30,7 +29,6 @@ export default function ClientPage() {
 
   const draftKey = payload ? `alignify.client.${payload.p}` : "";
 
-  useHashReload();
   useEffect(() => {
     const code = window.location.hash.slice(1);
     if (!code) {

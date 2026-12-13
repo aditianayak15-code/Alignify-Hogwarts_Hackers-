@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import FlowSteps from "@/components/FlowSteps";
-import PlanDocs from "@/components/PlanDocs";
 import { useProject } from "@/components/ProjectProvider";
 import { buildPlan, planMarkdown } from "@/lib/plan";
 
@@ -12,7 +11,7 @@ function money(hours: number, rate: number) {
 }
 
 export default function PlanPage() {
-  const { data, agreedPoints, projectName, counts, planDocs } = useProject();
+  const { data, agreedPoints, projectName, counts } = useProject();
   const [rate, setRate] = useState(750);
 
   /* Remember the hourly rate, so the final brief can show the same estimate. */
@@ -44,7 +43,7 @@ export default function PlanPage() {
   }
 
   function download() {
-    const blob = new Blob([planMarkdown(plan, projectName, rate, planDocs)], {
+    const blob = new Blob([planMarkdown(plan, projectName, rate)], {
       type: "text/markdown;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
@@ -115,8 +114,6 @@ export default function PlanPage() {
 
       <div className="plan-grid">
         <div className="plan-main">
-          <PlanDocs />
-
           <div className="plan-card">
             <div className="side__head">
               <h3>Build order</h3>
@@ -229,7 +226,7 @@ export default function PlanPage() {
               <button
                 type="button"
                 className="btn btn--small btn--ink"
-                onClick={() => copy(planMarkdown(plan, projectName, rate, planDocs), "plan")}
+                onClick={() => copy(planMarkdown(plan, projectName, rate), "plan")}
               >
                 {copied === "plan" ? "Copied" : "Copy plan"}
               </button>
@@ -277,4 +274,3 @@ export default function PlanPage() {
     </main>
   );
 }
-

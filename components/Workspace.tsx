@@ -15,7 +15,6 @@ import DisputePanel, { useStressTest } from "@/components/DisputePanel";
 import ReadinessReport, { useReadiness } from "@/components/ReadinessReport";
 import Commitments from "@/components/Commitments";
 import Dependencies from "@/components/Dependencies";
-import PlanDocs from "@/components/PlanDocs";
 import QuestionsPanel from "@/components/QuestionsPanel";
 import BriefEditor from "@/components/BriefEditor";
 import ChecklistPanel from "@/components/ChecklistPanel";
@@ -1096,7 +1095,6 @@ export default function Workspace() {
 
             {tab === "planning" && (
               <div className="wspanel" role="tabpanel" id="wspanel-planning" aria-labelledby="wstab-planning">
-                <PlanDocs />
                 <Dependencies />
                 <div className="wslinks">
                   <Link className="wslink" href="/plan">

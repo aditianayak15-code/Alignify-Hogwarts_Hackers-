@@ -2,275 +2,517 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useProject } from "@/components/ProjectProvider";
+import { statusOf } from "@/lib/records";
+import HeroVisual from "@/components/landing/HeroVisual";
+import { Reveal } from "@/components/landing/Reveal";
+import ScrollFX from "@/components/landing/ScrollFX";
+import Magnetic from "@/components/Magnetic";
+import { heroAlign } from "@/components/three/align";
+import {
+  AskDemo,
+  BriefDemo,
+  DashboardDemo,
+  HowSteps,
+  ReviewDemo,
+} from "@/components/landing/Demos";
 
-/**
- * Landing: one screen. On the right, one client message turns into an agreed brief:
- * the four workflow tags (Paste → Clarify → Agree → Build) show the same sheet at each step.
- * It moves on by itself until the visitor picks a step (never with reduced motion).
- */
-type Stage = "paste" | "clarify" | "agree" | "build";
-
-const STAGES: Array<{ id: Stage; label: string; caption: string }> = [
-  { id: "paste", label: "Paste", caption: "Import the client's message or call." },
-  { id: "clarify", label: "Clarify", caption: "See what is confirmed, unclear or missing." },
-  { id: "agree", label: "Agree", caption: "Ask the client and compare both answers." },
-  { id: "build", label: "Build", caption: "Start from a brief you both agreed." },
+const STATES = [
+  {
+    tone: "ok",
+    label: "Confirmed",
+    title: "One clear answer",
+    text: "One reading fits the words, and a real quote backs it. This goes into the brief.",
+  },
+  {
+    tone: "warn",
+    label: "Unclear",
+    title: "Two readings fit",
+    text: "The words allow more than one answer. You lock the one you mean, then check it.",
+  },
+  {
+    tone: "bad",
+    label: "Missing",
+    title: "No words at all",
+    text: "Nothing is assumed. The point becomes a question, ranked by what a guess would cost.",
+  },
 ];
 
-type Row = { name: string; label: "Confirmed" | "Unclear" | "Missing"; found: string; client: string; agreed: string };
-const ROWS: Row[] = [
-  { name: "Pages", label: "Confirmed", found: "Home, menu, contact", client: "3 pages", agreed: "3 pages: home, menu, contact" },
-  { name: "Deadline", label: "Unclear", found: "“soon”", client: "20 January", agreed: "Live by 20 January" },
-  { name: "Budget", label: "Unclear", found: "“flexible”", client: "₹25,000", agreed: "₹25,000, 30% advance" },
-  { name: "Revisions", label: "Missing", found: "Not mentioned", client: "2 rounds", agreed: "2 rounds of changes" },
+const TRUST = [
+  ["Message limit", "5,000 characters"],
+  ["Rate limit", "12 calls a minute per visitor"],
+  ["AI wait", "20 seconds, one retry"],
+  ["Voice", "Never sent to our server"],
+  ["Storage", "Browser only, no database"],
+  ["Labels", "Fixed rules in code"],
 ];
 
-export default function Landing() {
+const STEPS = [
+  { n: "01", title: "Speak or paste", text: "Record the client call or paste their message." },
+  { n: "02", title: "Review", text: "11 decisions marked confirmed, unclear or missing." },
+  { n: "03", title: "Ask the client", text: "One link. They answer on their phone." },
+  { n: "04", title: "Sign off", text: "Both sides confirm each answer." },
+  { n: "05", title: "Final brief", text: "Plan, quote and a PDF to sign." },
+];
+
+function when(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+export default function HomePage() {
   const router = useRouter();
-  const { newProject } = useProject();
-  const [stage, setStage] = useState<Stage>("paste");
-  const [auto, setAuto] = useState(true);
-  const [how, setHow] = useState<null | "freelancers" | "clients">(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  const step = STAGES.findIndex((st) => st.id === stage);
-
-  /* Walk through the steps on its own until the visitor picks one. */
-  useEffect(() => {
-    if (!auto || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = window.setTimeout(() => setStage(STAGES[(step + 1) % STAGES.length].id), stage === "build" ? 4200 : 3000);
-    return () => window.clearTimeout(t);
-  }, [auto, stage, step]);
-
-  function pick(id: Stage) {
-    setAuto(false);
-    setStage(id);
-  }
+  const { hydrated, projects, newProject, openProject } = useProject();
+  const [align, setAlign] = useState(0.16);
+  const stage = align < 0.28 ? 0 : align < 0.82 ? 1 : 2;
 
   useEffect(() => {
-    const d = dialogRef.current;
-    if (!d) return;
-    if (how && !d.open) d.showModal();
-    if (!how && d.open) d.close();
-  }, [how]);
+    heroAlign.value = align;
+  }, [align]);
 
-  function start() {
+  const stageName = ["Unaligned", "Aligning", "Aligned"][stage];
+
+  const active = projects.filter((p) => statusOf(p) === "Open");
+  const closed = projects.filter((p) => statusOf(p) === "Closed");
+  const agreed = projects.filter((p) => statusOf(p) !== "Archived").reduce((sum, p) => sum + p.confirmed, 0);
+  const waiting = active.filter((p) => p.stage === "Clarification").length;
+  const openAgreed = active.reduce((sum, p) => sum + p.confirmed, 0);
+  const openTotal = active.reduce((sum, p) => sum + p.total, 0);
+  const openPct = openTotal ? Math.round((openAgreed / openTotal) * 100) : 0;
+  const recent = [...active, ...closed]
+    .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
+    .slice(0, 4);
+
+  function startNew(href: string) {
     newProject();
-    router.push("/workspace");
+    router.push(href);
   }
 
   return (
-    <div className="land">
-      <header className="land__nav">
-        <Link href="/" className="land__brand" aria-label="Alignify home">
-          <span className="land__logo" aria-hidden="true">
-            <i />
-            <i />
-          </span>
-          <span className="land__word">Alignify</span>
-        </Link>
-        <nav className="land__links" aria-label="Main">
-          <button type="button" className="land__hide-xs" onClick={() => setHow("freelancers")}>
-            How it works
-          </button>
-          <button type="button" className="land__hide-sm" onClick={() => setHow("freelancers")}>
-            For freelancers
-          </button>
-          <button type="button" className="land__hide-sm" onClick={() => setHow("clients")}>
-            For clients
-          </button>
-          <Link href="/projects" className="land__hide-sm">
-            My projects
-          </Link>
-          <button type="button" className="land__cta" onClick={start}>
-            Start aligning <span aria-hidden="true">→</span>
-          </button>
-        </nav>
-      </header>
+    <main className="lp">
+      <ScrollFX />
+      {/* ---------- slide 1 · hero ---------- */}
+      <section className="lp-hero">
+        <div className="lp-hero__aura" aria-hidden="true">
+          <span className="lp-hero__blob lp-hero__blob--a" />
+          <span className="lp-hero__blob lp-hero__blob--b" />
+          <span className="lp-hero__grid" />
+        </div>
 
-      <main className="land__hero">
-        <section className="land__copy" aria-labelledby="land-title">
-          <p className="land__eyebrow">The clarity workspace for freelancers</p>
-          <h1 className="land__title" id="land-title">
-            Less guessing.
-            <br />
-            More <em>aligned</em>.
-          </h1>
-          <p className="land__lede">
-            Turn vague client conversations into clear requirements, agreed expectations and projects that start right.
-          </p>
-          <div className="land__actions">
-            <button type="button" className="land__btn" onClick={start}>
-              Start a project <span aria-hidden="true">→</span>
-            </button>
-            <button type="button" className="land__btn land__btn--quiet" onClick={() => setHow("freelancers")}>
-              See how it works
-            </button>
-          </div>
-          <p className="land__for">Made for freelancers, agencies and their clients.</p>
-        </section>
-
-        <section className="land__stage" aria-label="From one client message to an agreed brief">
-          <div
-            className="land__sheet"
-            data-stage={stage}
-            onMouseEnter={() => setAuto(false)}
-            onFocus={() => setAuto(false)}
-          >
-            <div className="land__sheet-head">
-              <span>Client · WhatsApp</span>
-              <span className="land__state" aria-live="polite">
-                {stage === "paste" && "Not reviewed yet"}
-                {stage === "clarify" && "1 confirmed · 2 unclear · 1 missing"}
-                {stage === "agree" && "Both sides answered"}
-                {stage === "build" && "4 of 4 agreed"}
-              </span>
-            </div>
-            <p className="land__msg">
-              “Need a <mark className="land__w land__w--warn">modern</mark> site for our cafe with{" "}
-              <mark className="land__w land__w--ok">home, menu and contact pages</mark>,{" "}
-              <mark className="land__w land__w--warn">soon</mark>. Budget is{" "}
-              <mark className="land__w land__w--warn">flexible</mark>.”
+        <div className="lp-wrap lp-hero__gridwrap">
+          <div className="lp-hero__copy" data-parallax="0.12">
+            <p className="lp-eyebrow lp-rise">
+              <span className="lp-eyebrow__dot" aria-hidden="true" />
+              Project clarity workspace
             </p>
-            <div className="land__rows" role="table" aria-label="Project decisions">
-              {ROWS.map((r) => {
-                const done = stage === "agree" || stage === "build";
-                const chip = done ? "Agreed" : r.label;
-                return (
-                  <div className="land__row" role="row" key={r.name}>
-                    <span className="land__rname" role="cell">
-                      {r.name}
-                    </span>
-                    <span className="land__rval" role="cell">
-                      {stage === "paste" ? (
-                        <i className="land__skel" aria-label="Not reviewed yet" />
-                      ) : stage === "clarify" ? (
-                        r.found
-                      ) : stage === "agree" ? (
-                        <>
-                          <span className="land__who">Client</span> {r.client} <span className="land__who">· You</span> {r.client}{" "}
-                          <b className="land__tick">✓</b>
-                        </>
-                      ) : (
-                        <b>{r.agreed}</b>
-                      )}
-                    </span>
-                    <span role="cell">
-                      {stage !== "paste" && <span className={`land__chip land__chip--${chip.toLowerCase()}`}>{chip}</span>}
-                    </span>
-                  </div>
-                );
-              })}
+            <h1 className="lp-h1 lp-rise" style={{ animationDelay: "80ms" }}>
+              Great Work Starts<br />With <em>Alignment.</em>
+            </h1>
+            <p className="lp-lede lp-rise" style={{ animationDelay: "160ms" }}>
+              A client message looks simple until you quote a price. Alignify separates what is
+              settled from what is not, keeps the exact words, and brings both sides to one clear
+              brief.
+            </p>
+            <div className="lp-actions lp-rise" style={{ animationDelay: "240ms" }}>
+              <Magnetic>
+                <button type="button" className="btn btn--primary btn--hero" onClick={() => startNew("/workspace")}>
+                  Get started <span aria-hidden="true">→</span>
+                </button>
+              </Magnetic>
+              <Magnetic strength={0.16}>
+                <button
+                  type="button"
+                  className="btn btn--glass btn--hero"
+                  onClick={() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                >
+                  Explore how it works
+                </button>
+              </Magnetic>
             </div>
-            <div className="land__sheet-foot">
-              <span className="land__meter" aria-hidden="true">
-                <i style={{ width: `${[0, 25, 100, 100][step]}%` }} />
-              </span>
-              <span>
-                {stage === "build" ? (
-                  <>
-                    <b className="land__tick">✓</b> Brief agreed · ready to build
-                  </>
-                ) : stage === "agree" ? (
-                  "Every answer matches. Confirm the brief."
-                ) : stage === "clarify" ? (
-                  "3 questions for the client"
-                ) : (
-                  "Paste a message to begin"
-                )}
-              </span>
+            <div className="lp-align lp-rise" style={{ animationDelay: "300ms" }}>
+              <div className="lp-align__top">
+                <span className="lp-align__title">Align the workspace</span>
+                <span className={`lp-align__status lp-align__status--${stage}`}>{stageName}</span>
+              </div>
+              <div className="lp-align__stages" aria-hidden="true">
+                {["Unaligned", "Aligning", "Aligned"].map((name, i) => (
+                  <span key={name} className={i === stage ? "is-on" : i < stage ? "is-past" : ""}>
+                    {name}
+                  </span>
+                ))}
+              </div>
+              <input
+                className="lp-align__range"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={Math.round(align * 100)}
+                onChange={(event) => setAlign(Number(event.target.value) / 100)}
+                style={{ "--p": `${Math.round(align * 100)}%` } as React.CSSProperties}
+                aria-label="Align the workspace: move from unaligned to aligned"
+                aria-valuetext={stageName}
+              />
+              <p className="lp-align__hint">
+                Drag to watch scattered project pieces settle into one shared plan.
+              </p>
             </div>
+
+            <ul className="lp-meta lp-rise" style={{ animationDelay: "360ms" }}>
+              <li>11 decisions checked</li>
+              <li>Voice or text</li>
+              <li>No account, no database</li>
+            </ul>
           </div>
 
-          <div className="land__control">
-            <div className="land__flow" role="group" aria-label="Workflow">
-              {STAGES.map((st, i) => (
-                <span key={st.id} className="land__step">
-                  <button
-                    type="button"
-                    aria-pressed={stage === st.id}
-                    className={stage === st.id ? "land__tag is-on" : "land__tag"}
-                    onClick={() => pick(st.id)}
-                  >
-                    {st.label}
-                  </button>
-                  {i < STAGES.length - 1 && (
-                    <span className="land__arrow" aria-hidden="true">
-                      →
-                    </span>
-                  )}
-                </span>
-              ))}
-            </div>
-            <p className="land__caption">{STAGES[step].caption}</p>
-          </div>
-        </section>
-      </main>
-
-      <dialog
-        ref={dialogRef}
-        className="land__dialog"
-        aria-labelledby="how-title"
-        onClose={() => setHow(null)}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setHow(null);
-        }}
-      >
-        <div className="land__dbox">
-          <div className="land__dhead">
-            <h2 id="how-title">How Alignify works</h2>
-            <button type="button" className="land__close" onClick={() => setHow(null)} aria-label="Close">
-              ×
-            </button>
-          </div>
-          <div className="land__dtabs" role="tablist" aria-label="For whom">
-            <button type="button" role="tab" aria-selected={how === "freelancers"} onClick={() => setHow("freelancers")}>
-              For freelancers
-            </button>
-            <button type="button" role="tab" aria-selected={how === "clients"} onClick={() => setHow("clients")}>
-              For clients
-            </button>
-          </div>
-          {how === "clients" ? (
-            <ol className="land__steps">
-              <li>
-                <b>Open the link.</b> Your freelancer sends one link. No account, no app.
-              </li>
-              <li>
-                <b>Answer a few questions.</b> Only the points your message left open, on your phone.
-              </li>
-              <li>
-                <b>Confirm the agreement.</b> See exactly what will be built and confirm it, or ask a question first.
-              </li>
-            </ol>
-          ) : (
-            <ol className="land__steps">
-              <li>
-                <b>Paste or record.</b> The client&apos;s message, or the call in English, Hindi or Hinglish.
-              </li>
-              <li>
-                <b>Clarify.</b> Eleven project decisions marked confirmed, unclear or missing, with the client&apos;s exact words.
-              </li>
-              <li>
-                <b>Agree.</b> Send one link. The client answers; you accept, and both sides confirm each version.
-              </li>
-              <li>
-                <b>Build.</b> A brief you both agreed, with a plan, quote and checklist. Scope changes are checked against it.
-              </li>
-            </ol>
-          )}
-          <div className="land__dfoot">
-            <button type="button" className="land__btn" onClick={start}>
-              Start a project <span aria-hidden="true">→</span>
-            </button>
-            <Link href="/projects" className="land__btn land__btn--quiet">
-              My projects
-            </Link>
+          <div className="lp-hero__stage lp-rise" style={{ animationDelay: "140ms" }} data-parallax="0.32">
+            <HeroVisual />
           </div>
         </div>
-      </dialog>
-    </div>
+
+        <div className="lp-wrap">
+          <div className="lp-states">
+            {STATES.map((state, i) => (
+              <Reveal key={state.label} delay={i * 90}>
+                <article className={`lp-state lp-state--${state.tone}`}>
+                  <span className={`pill pill--${state.tone === "bad" ? "mute" : state.tone}`}>
+                    {state.label}
+                  </span>
+                  <h2>{state.title}</h2>
+                  <p>{state.text}</p>
+                </article>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- slide 2 · review ---------- */}
+      <section className="lp-section" id="review">
+        <div className="lp-wrap lp-split">
+          <Reveal className="lp-split__copy">
+            <p className="lp-eyebrow lp-eyebrow--small">01 / Review the message</p>
+            <h2 className="lp-title">Every message, read the same way twice.</h2>
+            <p className="lp-sub">
+              Paste the client&apos;s words, or record the call. Eleven decisions come back with a
+              label, a quote and a cost score. Nothing is invented. Where the words are silent, the
+              point is marked missing instead of guessed.
+            </p>
+            <ul className="lp-list">
+              <li>
+                <span className="lp-list__dot lp-list__dot--ok" aria-hidden="true" />
+                Confirmed lines carry the client&apos;s own sentence.
+              </li>
+              <li>
+                <span className="lp-list__dot lp-list__dot--warn" aria-hidden="true" />
+                Unclear lines show both readings, so you pick one.
+              </li>
+              <li>
+                <span className="lp-list__dot lp-list__dot--bad" aria-hidden="true" />
+                Missing lines become questions, ranked by cost.
+              </li>
+            </ul>
+            <Link className="btn btn--ink" href="/workspace">
+              Try it with your message <span aria-hidden="true">→</span>
+            </Link>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <ReviewDemo />
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- slide 3 · ask ---------- */}
+      <section className="lp-section lp-section--tint" id="ask">
+        <div className="lp-wrap lp-split lp-split--flip">
+          <Reveal className="lp-split__copy">
+            <p className="lp-eyebrow lp-eyebrow--small">02 / Ask the client</p>
+            <h2 className="lp-title">Ask only what changes the price.</h2>
+            <p className="lp-sub">
+              You keep your own reading private and send the client one link. The client answers on
+              their phone. Then the two sides are compared: match, partial, conflict or no clear
+              answer.
+            </p>
+            <ul className="lp-list">
+              <li>
+                <span className="lp-list__dot lp-list__dot--dev" aria-hidden="true" />
+                Your reading is never shown to the client.
+              </li>
+              <li>
+                <span className="lp-list__dot lp-list__dot--dev" aria-hidden="true" />
+                The reply is judged against your words, not a feeling.
+              </li>
+            </ul>
+            <Link className="btn btn--ink" href="/ask">
+              Compare both sides <span aria-hidden="true">→</span>
+            </Link>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <AskDemo />
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- slide 4 · brief ---------- */}
+      <section className="lp-section" id="brief">
+        <div className="lp-wrap lp-split">
+          <Reveal className="lp-split__copy">
+            <p className="lp-eyebrow lp-eyebrow--small">03 / Agreed brief</p>
+            <h2 className="lp-title">One brief, in the client&apos;s own words.</h2>
+            <p className="lp-sub">
+              The brief fills itself from agreed details only. Every open point reads “Still to
+              confirm”, so no one can say they were promised something nobody agreed to.
+            </p>
+            <ul className="lp-list">
+              <li>
+                <span className="lp-list__dot lp-list__dot--ok" aria-hidden="true" />
+                Scope, budget, deadline and delivery in one place.
+              </li>
+              <li>
+                <span className="lp-list__dot lp-list__dot--ok" aria-hidden="true" />
+                Print it, save it as a PDF, or keep it as a record.
+              </li>
+            </ul>
+            <Link className="btn btn--ink" href="/brief">
+              See the brief <span aria-hidden="true">→</span>
+            </Link>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <BriefDemo />
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- slide 5 · dashboard ---------- */}
+      <section className="lp-section lp-section--tint" id="dashboard">
+        <div className="lp-wrap lp-split lp-split--flip">
+          <Reveal className="lp-split__copy">
+            <p className="lp-eyebrow lp-eyebrow--small">04 / Your dashboard</p>
+            <h2 className="lp-title">Every project, one clear picture.</h2>
+            <p className="lp-sub">
+              Open projects, points waiting on the client and decisions agreed sit in one view.
+              Everything stays in your browser, with a backup file to move it.
+            </p>
+            <ul className="lp-list">
+              <li>
+                <span className="lp-list__dot lp-list__dot--dev" aria-hidden="true" />
+                Readiness, open questions and sign-offs per project.
+              </li>
+              <li>
+                <span className="lp-list__dot lp-list__dot--dev" aria-hidden="true" />
+                No account, no server copy of your messages.
+              </li>
+            </ul>
+            <Link className="btn btn--ink" href="/projects">
+              Open my projects <span aria-hidden="true">→</span>
+            </Link>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <DashboardDemo />
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- live dashboard + project list (real app data) ---------- */}
+      <section className="lp-section lp-work" id="work">
+        <div className="lp-wrap">
+          <Reveal>
+            <div className="lp-head">
+              <div>
+                <p className="lp-eyebrow lp-eyebrow--small">Your workspace</p>
+                <h2 className="lp-title">Pick up where you left off.</h2>
+              </div>
+              <p className="lp-sub lp-sub--narrow">
+                {hydrated
+                  ? `${active.length} open project${active.length === 1 ? "" : "s"}, ${waiting} waiting on a client.`
+                  : "Loading your projects…"}
+              </p>
+            </div>
+          </Reveal>
+
+          <Reveal delay={80}>
+            <div className="lp-work__grid">
+              <div className="lpdash">
+                <div className="lpdash__stats">
+                  <div className="lpdash__stat">
+                    <b>{hydrated ? active.length : "–"}</b>
+                    <span>Open projects</span>
+                  </div>
+                  <div className="lpdash__stat">
+                    <b>{hydrated ? waiting : "–"}</b>
+                    <span>Waiting for client</span>
+                  </div>
+                  <div className="lpdash__stat">
+                    <b>{hydrated ? agreed : "–"}</b>
+                    <span>Decisions agreed</span>
+                  </div>
+                  <div className="lpdash__stat">
+                    <b>{hydrated ? closed.length : "–"}</b>
+                    <span>Closed</span>
+                  </div>
+                </div>
+
+                {hydrated && recent.length === 0 ? (
+                  <div className="lpdash__empty">
+                    <p>No projects yet. Start with the client&apos;s message, typed or spoken.</p>
+                    <button type="button" className="btn btn--small btn--primary" onClick={() => startNew("/workspace")}>
+                      Start your first project
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="lpdash__list">
+                    {recent.map((project) => {
+                      const percent = project.total ? Math.round((project.confirmed / project.total) * 100) : 0;
+                      return (
+                        <li key={project.id} className={project.closedAt ? "lpdash__row lpdash__row--closed" : "lpdash__row"}>
+                          <div className="lpdash__info">
+                            <p className="lpdash__name">{project.name}</p>
+                            <p className="lpdash__meta">
+                              <span className={project.closedAt ? "lpdash__status lpdash__status--closed" : "lpdash__status"}>
+                                {project.closedAt ? "Completed" : project.stage}
+                              </span>
+                              · {project.confirmed}/{project.total} agreed · {when(project.updatedAt)}
+                            </p>
+                          </div>
+                          <div className="lpdash__bar" aria-hidden="true">
+                            <i style={{ width: `${percent}%` }} />
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn--small btn--ghost"
+                            onClick={() => {
+                              openProject(project.id);
+                              router.push(project.closedAt ? "/brief" : "/workspace");
+                            }}
+                          >
+                            Open
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <div className="lpdash__foot">
+                  <Link className="link-btn" href="/projects">
+                    All projects
+                  </Link>
+                </div>
+              </div>
+
+              <aside className="lpsteps" aria-label="How Alignify works">
+                <div className="lpgauge">
+                  <div className="lpgauge__ring" style={{ "--p": `${openPct}%` } as React.CSSProperties}>
+                    <span>{hydrated ? `${openPct}%` : "–"}</span>
+                  </div>
+                  <div>
+                    <p className="lpgauge__title">Agreed across open projects</p>
+                    <p className="lpgauge__sub">
+                      {hydrated ? `${openAgreed} of ${openTotal} decisions` : "Loading your decisions…"}
+                    </p>
+                  </div>
+                </div>
+                <p className="lpsteps__kicker">Five steps</p>
+                <ol className="lpsteps__list">
+                  {STEPS.map((step) => (
+                    <li key={step.n}>
+                      <span className="lpsteps__n">{step.n}</span>
+                      <div>
+                        <p className="lpsteps__title">{step.title}</p>
+                        <p className="lpsteps__text">{step.text}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </aside>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- slide 6 · how it works ---------- */}
+      <section className="lp-section" id="how">
+        <div className="lp-wrap">
+          <Reveal>
+            <div className="lp-head">
+              <div>
+                <p className="lp-eyebrow lp-eyebrow--small">05 / How Alignify works</p>
+                <h2 className="lp-title">Five steps, no guesses.</h2>
+              </div>
+              <p className="lp-sub lp-sub--narrow">
+                One project follows you across all five steps. No setup, no account, no stored
+                messages.
+              </p>
+            </div>
+          </Reveal>
+          <HowSteps />
+        </div>
+      </section>
+
+      {/* ---------- trust ---------- */}
+      <section className="lp-section lp-section--tint">
+        <div className="lp-wrap lp-split lp-split--tight">
+          <Reveal>
+            <p className="lp-eyebrow lp-eyebrow--small">Privacy and limits</p>
+            <h2 className="lp-title">Small server, few promises, all kept.</h2>
+            <p className="lp-sub">
+              The Gemini key stays on the server, so the browser and the room never see it. Long
+              messages are refused, each visitor gets a set number of calls a minute, and a slow AI
+              never freezes the page: after about twenty seconds and one retry, the backup takes
+              over.
+            </p>
+            <p className="lp-sub">
+              Voice is turned into text by your browser. Audio is not uploaded, saved or sent
+              anywhere.
+            </p>
+          </Reveal>
+          <Reveal delay={100}>
+            <div className="lp-trust">
+              {TRUST.map(([key, value]) => (
+                <div className="lp-trust__row" key={key}>
+                  <span>{key}</span>
+                  <span>{value}</span>
+                </div>
+              ))}
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- final cta ---------- */}
+      <section className="lp-cta">
+        <div className="lp-cta__orbs" aria-hidden="true">
+          <span className="orb orb--a" />
+          <span className="orb orb--b" />
+          <span className="orb orb--c" />
+        </div>
+        <div className="lp-cta__grain" aria-hidden="true" />
+        <Reveal className="lp-cta__inner" >
+          <p className="lp-eyebrow lp-eyebrow--light">Start where you are</p>
+          <h2 className="lp-cta__title">One message. One clear brief.</h2>
+          <p className="lp-cta__sub">
+            Bring the client&apos;s words. Leave with the decisions, the questions and the price.
+          </p>
+          <div className="lp-cta__actions">
+            <Magnetic>
+              <button type="button" className="btn btn--light btn--hero" onClick={() => startNew("/workspace")}>
+                Paste the message
+              </button>
+            </Magnetic>
+            <Magnetic strength={0.16}>
+              <button type="button" className="btn btn--glasslight btn--hero" onClick={() => startNew("/capture")}>
+                Record the call
+              </button>
+            </Magnetic>
+          </div>
+          <p className="lp-cta__note">No account. No database. Your key stays on the server.</p>
+        </Reveal>
+      </section>
+    </main>
   );
 }

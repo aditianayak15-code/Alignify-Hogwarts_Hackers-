@@ -135,8 +135,6 @@ export interface AgreementLinkPayload {
   at: string;
   items: Array<{ n: string; a: string }>;
   open: Array<{ n: string; q: string }>;
-  /** The payment plan the client is asked to confirm with this version (tracking only). */
-  pay?: { total: number; days: number; note?: string; ms: Array<{ t: string; a: number; d: string | null; k: string }> };
 }
 
 /** The client's confirmation of an agreed version. */
@@ -172,41 +170,6 @@ export function isExpired(expiresAt?: string, now = Date.now()): boolean {
 }
 
 export const LINK_DAYS = 14;
-
-/** A delivered milestone sent to the client to approve. Only what the client needs: no internal notes. */
-export interface ApprovalLinkPayload {
-  v: 1;
-  t: "apl";
-  p: string;
-  k: string;
-  x: string;
-  n: string;
-  d?: string;
-  m: { i: string; t: string; ds: string; a: number; proof: Array<{ l?: string; n: string; at: string }> };
-}
-
-/** The client's answer: approve the milestone, or ask for changes (with a note). */
-export interface ApprovalReplyPayload {
-  v: 1;
-  t: "apr";
-  p: string;
-  k: string;
-  i: string;
-  c?: string;
-  r: "approve" | "changes";
-  note?: string;
-  at: string;
-}
-
-export function isApprovalLink(value: unknown): value is ApprovalLinkPayload {
-  const v = value as ApprovalLinkPayload;
-  return Boolean(v && v.v === 1 && v.t === "apl" && typeof v.p === "string" && v.m && typeof v.m.i === "string");
-}
-
-export function isApprovalReply(value: unknown): value is ApprovalReplyPayload {
-  const v = value as ApprovalReplyPayload;
-  return Boolean(v && v.v === 1 && v.t === "apr" && typeof v.p === "string" && typeof v.i === "string" && (v.r === "approve" || v.r === "changes"));
-}
 
 export function whatsappLink(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;

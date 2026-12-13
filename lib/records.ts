@@ -1,4 +1,3 @@
-import type { PaymentSnapshot } from "./delivery";
 /**
  * Records kept with each project: history events, shared links, agreed versions
  * and scope changes. They are only ever appended to; old entries are never rewritten.
@@ -15,7 +14,6 @@ export type EventType =
   | "signoff"
   | "signoff-undone"
   | "agreement"
-  | "document"
   | "client-confirmed"
   | "scope-checked"
   | "scope-approved"
@@ -30,10 +28,7 @@ export type EventType =
   | "dispute-prevented"
   | "commitment"
   | "dependency"
-  | "deliverable"
-  | "milestone"
-  | "payment"
-  | "approval";
+  | "deliverable";
 
 export interface HistoryEvent {
   id: string;
@@ -49,7 +44,7 @@ export interface HistoryEvent {
 
 export interface ShareLink {
   id: string;
-  kind: "questions" | "agreement" | "approval";
+  kind: "questions" | "agreement";
   createdAt: string;
   expiresAt: string;
   revokedAt: string | null;
@@ -57,8 +52,6 @@ export interface ShareLink {
   questionIds?: string[];
   /** Agreement version the link shows (agreement links). */
   version?: number;
-  /** Milestone the link asks the client to approve (approval links). */
-  milestoneId?: string;
 }
 
 export interface AgreementItem {
@@ -80,8 +73,6 @@ export interface AgreementVersion {
   clientConfirmedAt?: string | null;
   clientConfirmedBy?: string | null;
   clientNote?: string | null;
-  /** Payment plan included in this version, if any (tracking only). */
-  payment?: PaymentSnapshot | null;
 }
 
 export type ScopeCategory = "included" | "clarification" | "correction" | "change" | "new";

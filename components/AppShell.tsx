@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { useProject } from "./ProjectProvider";
 
 /** The one way to move between pages: the sidebar (a bottom bar on phones). */
 const PAGES: Array<{ href: string; label: string; short: string; icon: IconName }> = [
-  { href: "/", label: "Dashboard", short: "Home", icon: "grid" },
+  { href: "/", label: "Home", short: "Home", icon: "grid" },
   { href: "/projects", label: "My projects", short: "Projects", icon: "folder" },
   { href: "/capture", label: "Record the call", short: "Speak", icon: "mic" },
   { href: "/workspace", label: "Review the message", short: "Review", icon: "doc" },
@@ -15,25 +16,53 @@ const PAGES: Array<{ href: string; label: string; short: string; icon: IconName 
   { href: "/plan", label: "Plan and quote", short: "Plan", icon: "plan" },
   { href: "/brief", label: "Final brief", short: "Brief", icon: "brief" },
   { href: "/changes", label: "Scope check", short: "Scope", icon: "shield" },
-  { href: "/delivery", label: "Delivery and payments", short: "Delivery", icon: "coin" },
+];
+
+/** Links shown in the thin top bar on wide screens. */
+const TOP_LINKS = [
+  { href: "/workspace", label: "Review" },
+  { href: "/ask", label: "Ask" },
+  { href: "/plan", label: "Plan" },
+  { href: "/brief", label: "Brief" },
 ];
 
 /** Pages the client opens from a link: no developer tools around them. */
-const CLIENT_PAGES = ["/client", "/agreement", "/approve"];
+const CLIENT_PAGES = ["/client", "/agreement"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
   const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
+  const [progress, setProgress] = useState(0);
 
-  /* The landing page has its own minimal navigation; the app frame starts once you begin. */
-  if (pathname === "/") return <>{children}</>;
+  /* Thin reading bar under the top bar. */
+  useEffect(() => {
+    if (clientView) return;
+    let frame = 0;
+    const measure = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+    };
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [pathname, clientView]);
 
   if (clientView) {
     return (
       <div className="client-shell">
         <header className="client-shell__top">
           <span className="brand">
+            <span className="brand__mark" aria-hidden="true">A</span>
             <span className="brand__word">Alignify</span>
             <span className="brand__tag">Project questions</span>
           </span>
@@ -49,9 +78,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="app">
       <aside className="rail" aria-label="Pages">
-        <span className="rail__mark" aria-hidden="true">
+        <Link className="rail__mark" href="/" aria-label="Alignify home">
           A
-        </span>
+        </Link>
         <nav className="rail__group">
           {PAGES.map((page) => {
             const on = page.href === pathname;
@@ -63,7 +92,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 aria-current={on ? "page" : undefined}
                 title={page.label}
               >
-                <Icon name={page.icon} />
+                <span className="rail__icon">
+                  <Icon name={page.icon} />
+                </span>
                 <span className="rail__label">{page.short}</span>
               </Link>
             );
@@ -73,12 +104,32 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <span className="rail__dot" title="Server ready" aria-label="Server ready" />
       </aside>
 
-      <div className={pathname === "/" ? "shell shell--home" : "shell"}>
+      <div className="shell">
         <header className="topbar">
-          <span className="brand">
+          <Link className="brand" href="/">
+            <span className="brand__mark" aria-hidden="true">
+              A
+            </span>
             <span className="brand__word">Alignify</span>
             <span className="brand__tag">Clarity workspace</span>
-          </span>
+          </Link>
+
+          <nav className="site-nav" aria-label="Main">
+            {TOP_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={pathname === link.href ? "site-nav__link site-nav__link--on" : "site-nav__link"}
+                aria-current={pathname === link.href ? "page" : undefined}
+              >
+                {link.label}
+              </Link>
+            ))}
+            <Link className="site-nav__cta" href="/workspace">
+              Start <span aria-hidden="true">→</span>
+            </Link>
+          </nav>
+
           {hydrated && data && (
             <span className="topbar__project" title="The project you are working on">
               <span className={closedAt ? "topbar__dot topbar__dot--closed" : "topbar__dot"} aria-hidden="true" />
@@ -86,6 +137,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {(archivedAt || closedAt) && <span className="topbar__closed">{archivedAt ? "Archived" : "Closed"}</span>}
             </span>
           )}
+          <span className="scroll-progress" aria-hidden="true">
+            <span style={{ transform: `scaleX(${progress})` }} />
+          </span>
         </header>
 
         {storageError && (
@@ -100,7 +154,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <footer className="site-foot">
           <div className="site-foot__inner">
-            <p className="site-foot__brand">Alignify</p>
+            <p className="site-foot__brand">
+              <span className="brand__mark" aria-hidden="true">A</span>
+              Alignify
+            </p>
             <p className="site-foot__tag">Settle it before you build it.</p>
             <p className="site-foot__note">Clear agreements. Considered work.</p>
           </div>

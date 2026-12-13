@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useProject } from "@/components/ProjectProvider";
 import { Icon } from "@/components/icons";
 import FlowSteps from "@/components/FlowSteps";
+import MembraneUpload from "@/components/capture/MembraneUpload";
 import { joinChunks, peakLevel, resample, wavPieces } from "@/lib/wav";
 
 /* ---- the browser speech API, typed just enough ---- */
@@ -543,6 +544,19 @@ export default function CapturePage() {
     router.push("/workspace");
   }
 
+  /** Words from an uploaded audio file. It becomes the message, ready to send. */
+  function applyUploadedText(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    committedRef.current = clean;
+    baseTextRef.current = clean;
+    sessionFinalRef.current = [];
+    setInterim("");
+    setTranscript(clean);
+    setOtherVersion(null);
+    setTidyNote({ ok: true, text: "Written from the uploaded recording. Nothing was translated." });
+  }
+
   async function copyTranscript() {
     try {
       await navigator.clipboard.writeText(joinText(transcript, interim));
@@ -758,6 +772,12 @@ export default function CapturePage() {
         </section>
 
         <aside className="capture-side">
+          <MembraneUpload
+            script={script}
+            onText={applyUploadedText}
+            disabled={recording || starting || Boolean(processing) || tidying}
+          />
+
           <div className="side__card side__card--questions">
             <div className="side__head">
               <h3>What makes a good recording</h3>

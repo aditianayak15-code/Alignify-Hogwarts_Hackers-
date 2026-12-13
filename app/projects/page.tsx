@@ -211,6 +211,11 @@ export default function ProjectsPage() {
             const step = Math.max(0, LIFECYCLE.indexOf(project.stage as (typeof LIFECYCLE)[number]));
             return (
               <article key={project.id} className={`pcard pcard--${status.toLowerCase()}${isCurrent ? " pcard--current" : ""}`}>
+                <div className="pcard__thumb" aria-hidden="true">
+                  <span className="pcard__thumb-grid" />
+                  <span className="pcard__thumb-letter">{project.name.trim().charAt(0).toUpperCase() || "A"}</span>
+                  <span className="pcard__thumb-pct">{percent}% agreed</span>
+                </div>
                 <div className="pcard__top">
                   <span className={`pcard__badge pcard__badge--${status.toLowerCase()}`}>{status}</span>
                   {isCurrent && <span className="pcard__open">Viewing now</span>}

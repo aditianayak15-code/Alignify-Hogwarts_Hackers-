@@ -2,22 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useHashReload } from "@/lib/useHashReload";
-import { useProject, type ApprovalResult, type ConfirmResult, type ImportResult } from "@/components/ProjectProvider";
+import { useProject, type ConfirmResult, type ImportResult } from "@/components/ProjectProvider";
 import {
   decodePayload,
   isAgreementConfirm,
-  isApprovalReply,
   isClientReply,
   type AgreementConfirmPayload,
-  type ApprovalReplyPayload,
   type ClientReplyPayload,
 } from "@/lib/share";
 
-type Incoming =
-  | { kind: "answers"; value: ClientReplyPayload }
-  | { kind: "confirm"; value: AgreementConfirmPayload }
-  | { kind: "approval"; value: ApprovalReplyPayload };
+type Incoming = { kind: "answers"; value: ClientReplyPayload } | { kind: "confirm"; value: AgreementConfirmPayload };
 
 const REFUSED: Record<string, string> = {
   "other-project": "These answers belong to another project. Open it from My projects and try again.",
@@ -27,25 +21,20 @@ const REFUSED: Record<string, string> = {
   duplicate: "This reply was already added. Nothing changed.",
   "unknown-link": "This reply does not come from a link made for this project, so it was refused.",
   "unknown-version": "This confirmation is for an agreement version that does not exist in this project.",
-  "unknown-milestone": "This approval is for a milestone that is not in this project any more.",
-  "not-delivered": "This milestone is not marked as delivered, so the approval was not added. Add the delivery proof first.",
 };
 
 export default function ReplyPage() {
-  const { hydrated, projectId, openProject, importReply, importConfirmation, importApproval, data, versions, milestones } = useProject();
-  const [approval, setApproval] = useState<ApprovalResult | null>(null);
+  const { hydrated, projectId, openProject, importReply, importConfirmation, data, versions } = useProject();
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [state, setState] = useState<"reading" | "broken" | "elsewhere" | "importing" | "done">("reading");
   const [answers, setAnswers] = useState<ImportResult | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmResult | null>(null);
   const started = useRef(false);
 
-  useHashReload();
   useEffect(() => {
     const code = window.location.hash.slice(1);
     void decodePayload<unknown>(code).then((value) => {
-      if (isApprovalReply(value)) setIncoming({ kind: "approval", value });
-      else if (isAgreementConfirm(value)) setIncoming({ kind: "confirm", value });
+      if (isAgreementConfirm(value)) setIncoming({ kind: "confirm", value });
       else if (isClientReply(value)) setIncoming({ kind: "answers", value });
       else setState("broken");
     });
@@ -63,13 +52,6 @@ export default function ReplyPage() {
       openProject(pid);
       return;
     }
-    if (incoming.kind === "approval") {
-      if (milestones.length === 0) return;
-      started.current = true;
-      setApproval(importApproval(incoming.value));
-      setState("done");
-      return;
-    }
     if (incoming.kind === "answers") {
       if (!data) return;
       started.current = true;
@@ -84,7 +66,7 @@ export default function ReplyPage() {
       setConfirmed(importConfirmation(incoming.value));
       setState("done");
     }
-  }, [hydrated, incoming, projectId, data, versions, milestones, openProject, importReply, importConfirmation, importApproval]);
+  }, [hydrated, incoming, projectId, data, versions, openProject, importReply, importConfirmation]);
 
   if (state === "broken") {
     return (
@@ -127,35 +109,6 @@ export default function ReplyPage() {
         <div className="cpage__card">
           <p className="eyebrow eyebrow--small">Client&apos;s reply</p>
           <h1 className="cpage__title">Adding the reply…</h1>
-        </div>
-      </main>
-    );
-  }
-
-  if (incoming?.kind === "approval" && approval) {
-    const who = incoming.value.c || "The client";
-    return (
-      <main className="cpage">
-        <div className="cpage__card">
-          <p className="eyebrow eyebrow--small">Milestone approval</p>
-          {approval.ok ? (
-            <>
-              <h1 className="cpage__title">
-                {approval.response === "approve" ? `${who} approved “${approval.title}”.` : `${who} asked for changes to “${approval.title}”.`}
-              </h1>
-              {incoming.value.note && <p className="cpage__text">“{incoming.value.note}”</p>}
-              <p className="cpage__text">
-                {approval.response === "approve"
-                  ? "It is recorded with the time. You can now invoice this milestone."
-                  : "It is recorded with the time. Make the changes, add new proof and send a new approval link."}
-              </p>
-            </>
-          ) : (
-            <h1 className="cpage__title">{REFUSED[approval.reason ?? "unknown-milestone"]}</h1>
-          )}
-          <Link className="btn btn--primary btn--wide" href="/delivery">
-            Open Delivery and payments →
-          </Link>
         </div>
       </main>
     );

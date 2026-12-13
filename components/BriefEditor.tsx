@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useProject } from "@/components/ProjectProvider";
 import { briefMarkdown, generateBriefSections, TBC, type BriefSection } from "@/lib/deliverables";
 
@@ -21,15 +21,54 @@ export function fileSafe(name: string) {
 }
 
 /** Editable project brief: follows the project live until you edit it; restore brings the generated version back. */
+function highlightTbc(text: string) {
+  if (!text.includes(TBC)) return text;
+  return text.split(TBC).map((part, i, arr) => (
+    <span key={i}>
+      {part}
+      {i < arr.length - 1 && <mark className="tbc">{TBC}</mark>}
+    </span>
+  ));
+}
+
+/** Light inline formatting: **bold**, *italic*, and line bullets. Plain text is kept. */
+function Inline({ text }: { text: string }) {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{highlightTbc(part.slice(2, -2))}</strong>;
+        if (/^\*[^*]+\*$/.test(part)) return <em key={i}>{highlightTbc(part.slice(1, -1))}</em>;
+        return <span key={i}>{highlightTbc(part)}</span>;
+      })}
+    </>
+  );
+}
+
+function RichBody({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("\n").map((line, i) => {
+        const bullet = line.startsWith("• ");
+        return (
+          <span className="bsec__line" key={i}>
+            {bullet && <span className="bsec__bullet">•</span>}
+            <Inline text={bullet ? line.slice(2) : line} />
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 export default function BriefEditor() {
   const { data, projectName, agreedPoints, accepted, depStatus, briefDoc, setBriefDoc, customReqs } = useProject();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<BriefSection>({ id: "", title: "", body: "" });
+  const area = useRef<HTMLTextAreaElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [copied, setCopied] = useState(false);
-  /* "Edit brief": every section editable at once; null when not editing the whole brief. */
-  const [all, setAll] = useState<BriefSection[] | null>(null);
 
   const generated = useMemo(
     () =>
@@ -48,79 +87,37 @@ export default function BriefEditor() {
     setBriefDoc(next, what);
   }
 
+  function format(kind: "bold" | "italic" | "bullet") {
+    const el = area.current;
+    const start = el?.selectionStart ?? draft.body.length;
+    const end = el?.selectionEnd ?? start;
+    const picked = draft.body.slice(start, end) || "text";
+    const insert =
+      kind === "bold"
+        ? `**${picked}**`
+        : kind === "italic"
+          ? `*${picked}*`
+          : `\n• ${picked.replace(/\n/g, "\n• ")}`;
+    const next = draft.body.slice(0, start) + insert + draft.body.slice(end);
+    setDraft({ ...draft, body: next });
+    requestAnimationFrame(() => {
+      el?.focus();
+      const pos = start + insert.length;
+      el?.setSelectionRange(pos, pos);
+    });
+  }
+
   return (
     <section className="side__card bedit" aria-labelledby="bedit-title">
-      <div className="side__head bedit__head">
+      <div className="side__head">
         <h3 id="bedit-title">Project brief</h3>
         <span className="side__tag">{edited ? "edited by you" : "follows the project live"}</span>
-        {all === null && (
-          <button
-            type="button"
-            className="btn btn--small btn--ink bedit__editall"
-            onClick={() => {
-              setEditing(null);
-              setAll(sections.map((x) => ({ ...x })));
-            }}
-          >
-            Edit brief
-          </button>
-        )}
       </div>
       <p className="bedit__note">
         Built only from the client&apos;s words and agreed answers. {tbc > 0 ? `${tbc} section${tbc === 1 ? " has" : "s have"} points marked "${TBC}". ` : ""}
         Editing the text does not change what is agreed: readiness comes from the agreed decisions.
       </p>
 
-      {all !== null ? (
-        <form
-          className="bedit__all"
-          aria-label="Edit the whole brief"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const next = all.filter((x) => x.title.trim() || x.body.trim()).map((x) => ({ ...x, title: x.title.trim() || "Untitled section" }));
-            save(next, "Brief edited by the developer");
-            setAll(null);
-          }}
-        >
-          {all.map((x, i) => (
-            <fieldset className="bedit__field" key={x.id}>
-              <legend className="visually-hidden">Section {i + 1}</legend>
-              <div className="bedit__fieldhead">
-                <span>{i + 1}.</span>
-                <input
-                  value={x.title}
-                  maxLength={80}
-                  aria-label={`Heading of section ${i + 1}`}
-                  onChange={(e) => setAll(all.map((y) => (y.id === x.id ? { ...y, title: e.target.value } : y)))}
-                />
-                <button type="button" className="linkbtn linkbtn--bad" onClick={() => setAll(all.filter((y) => y.id !== x.id))}>
-                  Remove
-                </button>
-              </div>
-              <textarea
-                rows={Math.min(10, Math.max(3, x.body.split("\n").length + 1))}
-                maxLength={3000}
-                value={x.body}
-                aria-label={`Text of section ${i + 1}`}
-                onChange={(e) => setAll(all.map((y) => (y.id === x.id ? { ...y, body: e.target.value } : y)))}
-              />
-            </fieldset>
-          ))}
-          <div className="dcard__btns">
-            <button type="button" className="btn btn--small btn--ghost" onClick={() => setAll([...all, { id: `s-${Date.now().toString(36)}`, title: "", body: "" }])}>
-              + Add section
-            </button>
-            <span className="bedit__spacer" />
-            <button type="button" className="btn btn--small btn--ghost" onClick={() => setAll(null)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn--small btn--ink">
-              Save brief
-            </button>
-          </div>
-        </form>
-      ) : (
-      <>
       <div className="bedit__sections">
         {sections.map((s, i) => (
           <div className="bsec" key={s.id}>
@@ -143,14 +140,32 @@ export default function BriefEditor() {
                 </label>
                 <label>
                   Text
-                  <textarea rows={5} maxLength={3000} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+                  <div className="bedit__format" role="toolbar" aria-label="Text formatting">
+                    <button type="button" onClick={() => format("bold")} aria-label="Bold" title="Bold">
+                      B
+                    </button>
+                    <button type="button" onClick={() => format("italic")} aria-label="Italic" title="Italic">
+                      <em>I</em>
+                    </button>
+                    <button type="button" onClick={() => format("bullet")} aria-label="Add a bullet" title="Bullet list">
+                      • List
+                    </button>
+                    <span>Select text, then choose a style</span>
+                  </div>
+                  <textarea
+                    ref={area}
+                    rows={6}
+                    maxLength={3000}
+                    value={draft.body}
+                    onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+                  />
                 </label>
                 <div className="dcard__btns">
-                  <button type="submit" className="btn btn--small">
-                    Save
+                  <button type="submit" className="btn btn--small btn--primary">
+                    Save changes
                   </button>
                   <button type="button" className="btn btn--small btn--ghost" onClick={() => setEditing(null)}>
-                    Cancel
+                    Cancel editing
                   </button>
                 </div>
               </form>
@@ -196,12 +211,7 @@ export default function BriefEditor() {
                   </span>
                 </div>
                 <p className="bsec__body">
-                  {s.body.split(TBC).map((part, j, arr) => (
-                    <span key={j}>
-                      {part}
-                      {j < arr.length - 1 && <mark className="tbc">{TBC}</mark>}
-                    </span>
-                  ))}
+                  <RichBody text={s.body} />
                 </p>
               </>
             )}
@@ -280,8 +290,6 @@ export default function BriefEditor() {
             </button>
           ))}
       </div>
-      </>
-      )}
     </section>
   );
 }
