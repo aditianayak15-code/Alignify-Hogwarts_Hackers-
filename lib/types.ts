@@ -6,6 +6,8 @@ export interface Point {
   id: DecisionId;
   name: string;
   label: Label;
+  /** Why the rules gave this label, in one sentence. */
+  reason: string;
   quotes: QuoteHit[];
   readings: string[];
   vagueWords: string[];
@@ -36,6 +38,8 @@ export interface AnalyzeResponse {
   questions: OpenQuestion[];
   stats: AnalyzeStats;
   notice?: string;
+  /** Why the live AI was not used, when it was not. */
+  aiProblem?: string;
 }
 
 export interface CompareResponse {

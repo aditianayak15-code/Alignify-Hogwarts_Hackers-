@@ -19,7 +19,8 @@ export const ANALYZE_SYSTEM = [
   "7. Keep each doubt in the one decision it belongs to. If the client is unsure",
   "   about online ordering, say so under integrations only. Do not let it change",
   "   the deliverable reading.",
-  "8. List vague words you see, for example 'soon', 'modern', 'reasonable'.",
+  "8. List vague words that appear inside your quotes, for example 'soon',",
+  "   'modern', 'reasonable'. A point with a vague word is not settled.",
   "9. Reply with JSON only. No prose, no markdown.",
 ].join("\n");
 

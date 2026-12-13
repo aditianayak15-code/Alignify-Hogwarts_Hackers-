@@ -13,7 +13,9 @@ export function rankQuestions(points: Point[]): OpenQuestion[] {
       point.label === "Missing"
         ? "Nothing in the message settles this. A guess here is unpaid work."
         : point.label === "Unclear"
-          ? "Two answers fit these words. One will cost money to change later."
+          ? point.vagueWords.length > 0
+            ? `"${point.vagueWords[0]}" means different things to each side. Get a clear answer before you quote.`
+            : "More than one answer fits these words. One will cost money to change later."
           : `Stated once. Worth one line back, because a wrong answer costs a lot.`;
     return {
       id: point.id,

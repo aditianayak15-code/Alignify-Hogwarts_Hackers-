@@ -10,7 +10,11 @@ export type IconName =
   | "plan"
   | "left"
   | "right"
-  | "stop";
+  | "stop"
+  | "folder"
+  | "send"
+  | "brief"
+  | "shield";
 
 export function Icon({ name }: { name: IconName }) {
   const common = {
@@ -105,6 +109,32 @@ export function Icon({ name }: { name: IconName }) {
       return (
         <svg {...common}>
           <rect x="6" y="6" width="12" height="12" rx="2" />
+        </svg>
+      );
+    case "folder":
+      return (
+        <svg {...common}>
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+      );
+    case "send":
+      return (
+        <svg {...common}>
+          <path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" />
+        </svg>
+      );
+    case "shield":
+      return (
+        <svg {...common}>
+          <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
+          <path d="m9 12 2 2 4-4" />
+        </svg>
+      );
+    case "brief":
+      return (
+        <svg {...common}>
+          <path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2z" />
+          <path d="m9 10 2 2 4-4M9 15h6" />
         </svg>
       );
   }

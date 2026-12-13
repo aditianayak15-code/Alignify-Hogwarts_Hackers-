@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import FlowSteps from "@/components/FlowSteps";
 import { useProject } from "@/components/ProjectProvider";
 import { buildPlan, planMarkdown } from "@/lib/plan";
 
@@ -12,6 +13,15 @@ function money(hours: number, rate: number) {
 export default function PlanPage() {
   const { data, agreedPoints, projectName, counts } = useProject();
   const [rate, setRate] = useState(750);
+
+  /* Remember the hourly rate, so the final brief can show the same estimate. */
+  useEffect(() => {
+    const saved = Number(window.localStorage.getItem("alignify.v1.rate"));
+    if (saved > 0) setRate(saved);
+  }, []);
+  useEffect(() => {
+    if (rate > 0) window.localStorage.setItem("alignify.v1.rate", String(rate));
+  }, [rate]);
   const [copied, setCopied] = useState<string | null>(null);
 
   const plan = useMemo(() => buildPlan(agreedPoints), [agreedPoints]);
@@ -49,9 +59,10 @@ export default function PlanPage() {
   if (!data) {
     return (
       <main className="plan">
+        <FlowSteps />
         <div className="page-head">
           <div>
-            <p className="eyebrow eyebrow--small">03 / Plan and quote</p>
+            <p className="eyebrow eyebrow--small">04 / Plan and quote</p>
             <h1 className="section-title">A plan you can defend.</h1>
             <p className="page-head__sub">
               The plan uses confirmed details only. Every other point stays open, with its hours kept
@@ -81,9 +92,10 @@ export default function PlanPage() {
 
   return (
     <main className="plan">
+      <FlowSteps />
       <div className="page-head">
         <div>
-          <p className="eyebrow eyebrow--small">03 / Plan and quote</p>
+          <p className="eyebrow eyebrow--small">04 / Plan and quote</p>
           <h1 className="section-title">A plan you can defend.</h1>
           <p className="page-head__sub">
             {projectName}. {counts.Confirmed} of {total} decisions are settled, so only those build
@@ -249,6 +261,15 @@ export default function PlanPage() {
             )}
           </div>
         </aside>
+      </div>
+      <div className="next-step">
+        <div>
+          <p className="next-step__title">Ready to send the agreement?</p>
+          <p className="next-step__text">The final brief lists what both sides agreed, what is still open, and the estimate. Print it or save it as a PDF.</p>
+        </div>
+        <Link className="btn btn--primary" href="/brief">
+          Next: final brief →
+        </Link>
       </div>
     </main>
   );

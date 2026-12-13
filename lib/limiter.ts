@@ -1,14 +1,17 @@
 const WINDOW_MS = 60_000;
-const LIMIT = 12;
+const DEFAULT_LIMIT = 12;
 
 const hits = new Map<string, number[]>();
 
-/** Simple in-memory cap per visitor. No data is written to disk. */
-export function allowRequest(key: string): boolean {
+/**
+ * Simple in-memory cap per visitor and per feature, so one busy feature
+ * (for example comparing 11 answers at once) cannot block another. No data is written to disk.
+ */
+export function allowRequest(key: string, limit = DEFAULT_LIMIT): boolean {
   const now = Date.now();
   const recent = (hits.get(key) ?? []).filter((time) => now - time < WINDOW_MS);
 
-  if (recent.length >= LIMIT) {
+  if (recent.length >= limit) {
     hits.set(key, recent);
     return false;
   }

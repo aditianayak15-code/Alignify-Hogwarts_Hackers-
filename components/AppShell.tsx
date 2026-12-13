@@ -1,40 +1,79 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
+import { useProject } from "./ProjectProvider";
 
+/** The one way to move between pages: the sidebar (a bottom bar on phones). */
 const PAGES: Array<{ href: string; label: string; short: string; icon: IconName }> = [
   { href: "/", label: "Home", short: "Home", icon: "grid" },
-  { href: "/capture", label: "Voice capture", short: "Voice", icon: "mic" },
+  { href: "/projects", label: "My projects", short: "Projects", icon: "folder" },
+  { href: "/capture", label: "Record the call", short: "Speak", icon: "mic" },
   { href: "/workspace", label: "Review the message", short: "Review", icon: "doc" },
+  { href: "/ask", label: "Ask the client", short: "Ask", icon: "send" },
   { href: "/plan", label: "Plan and quote", short: "Plan", icon: "plan" },
+  { href: "/brief", label: "Final brief", short: "Brief", icon: "brief" },
+  { href: "/changes", label: "Scope check", short: "Scope", icon: "shield" },
 ];
+
+/** Links shown in the thin top bar on wide screens. */
+const TOP_LINKS = [
+  { href: "/workspace", label: "Review" },
+  { href: "/ask", label: "Ask" },
+  { href: "/plan", label: "Plan" },
+  { href: "/brief", label: "Brief" },
+];
+
+/** Pages the client opens from a link: no developer tools around them. */
+const CLIENT_PAGES = ["/client", "/agreement"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
+  const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
+  const [progress, setProgress] = useState(0);
 
-  const index = Math.max(
-    0,
-    PAGES.findIndex((page) => page.href === pathname),
-  );
-  const prev = PAGES[(index - 1 + PAGES.length) % PAGES.length];
-  const next = PAGES[(index + 1) % PAGES.length];
-
-  /* Arrow keys move between pages, except while typing. */
+  /* Thin reading bar under the top bar. */
   useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || target?.isContentEditable) return;
-      if (event.key === "ArrowLeft") router.push(prev.href);
-      if (event.key === "ArrowRight") router.push(next.href);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [next.href, prev.href, router]);
+    if (clientView) return;
+    let frame = 0;
+    const measure = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+    };
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [pathname, clientView]);
+
+  if (clientView) {
+    return (
+      <div className="client-shell">
+        <header className="client-shell__top">
+          <span className="brand">
+            <span className="brand__mark" aria-hidden="true">A</span>
+            <span className="brand__word">Alignify</span>
+            <span className="brand__tag">Project questions</span>
+          </span>
+        </header>
+        <div className="client-shell__body">{children}</div>
+        <footer className="client-shell__foot">
+          Alignify helps clients and developers agree before work starts. Settle it before you build it.
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -53,7 +92,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 aria-current={on ? "page" : undefined}
                 title={page.label}
               >
-                <Icon name={page.icon} />
+                <span className="rail__icon">
+                  <Icon name={page.icon} />
+                </span>
                 <span className="rail__label">{page.short}</span>
               </Link>
             );
@@ -66,43 +107,61 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className="shell">
         <header className="topbar">
           <Link className="brand" href="/">
+            <span className="brand__mark" aria-hidden="true">
+              A
+            </span>
             <span className="brand__word">Alignify</span>
             <span className="brand__tag">Clarity workspace</span>
           </Link>
+
           <nav className="site-nav" aria-label="Main">
-            <Link href="/capture">Voice</Link>
-            <Link href="/workspace">Review</Link>
-            <Link href="/plan">Plan</Link>
+            {TOP_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={pathname === link.href ? "site-nav__link site-nav__link--on" : "site-nav__link"}
+                aria-current={pathname === link.href ? "page" : undefined}
+              >
+                {link.label}
+              </Link>
+            ))}
             <Link className="site-nav__cta" href="/workspace">
               Start <span aria-hidden="true">→</span>
             </Link>
           </nav>
+
+          {hydrated && data && (
+            <span className="topbar__project" title="The project you are working on">
+              <span className={closedAt ? "topbar__dot topbar__dot--closed" : "topbar__dot"} aria-hidden="true" />
+              <span className="topbar__pname">{projectName}</span>
+              {(archivedAt || closedAt) && <span className="topbar__closed">{archivedAt ? "Archived" : "Closed"}</span>}
+            </span>
+          )}
+          <span className="scroll-progress" aria-hidden="true">
+            <span style={{ transform: `scaleX(${progress})` }} />
+          </span>
         </header>
 
+        {storageError && (
+          <p className="alert storage-alert" role="alert">
+            Your browser storage is full, so recent changes may not be saved. Go to My projects, download a backup, and archive
+            or delete old projects.
+          </p>
+        )}
         <div key={pathname} className="page-enter">
           {children}
         </div>
 
         <footer className="site-foot">
           <div className="site-foot__inner">
-            <p className="site-foot__brand">Alignify</p>
+            <p className="site-foot__brand">
+              <span className="brand__mark" aria-hidden="true">A</span>
+              Alignify
+            </p>
             <p className="site-foot__tag">Settle it before you build it.</p>
             <p className="site-foot__note">Clear agreements. Considered work.</p>
           </div>
         </footer>
-      </div>
-
-      <div className="pager pager--left">
-        <Link className="pager__btn" href={prev.href} aria-label={`Previous page: ${prev.label}`}>
-          <Icon name="left" />
-          <span className="pager__tip">{prev.short}</span>
-        </Link>
-      </div>
-      <div className="pager pager--right">
-        <Link className="pager__btn" href={next.href} aria-label={`Next page: ${next.label}`}>
-          <Icon name="right" />
-          <span className="pager__tip">{next.short}</span>
-        </Link>
       </div>
     </div>
   );

@@ -5,12 +5,30 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SAMPLE } from "./sample";
 import { DECISIONS } from "@/lib/decisions";
 import type { AnalyzeResponse, CompareResponse, Point } from "@/lib/types";
-import { useProject } from "./ProjectProvider";
+import { useProject, type Acceptance, type ClientAnswer } from "./ProjectProvider";
 import { useCountUp } from "./useCountUp";
 import { Icon } from "./icons";
+import FlowSteps from "./FlowSteps";
+import { verdictLabel } from "@/lib/verdicts";
+import { findContradictions } from "@/lib/contradictions";
+import DisputePanel, { useStressTest } from "@/components/DisputePanel";
+import ReadinessReport, { useReadiness } from "@/components/ReadinessReport";
+import Commitments from "@/components/Commitments";
+import Dependencies from "@/components/Dependencies";
+import QuestionsPanel from "@/components/QuestionsPanel";
+import BriefEditor from "@/components/BriefEditor";
+import ChecklistPanel from "@/components/ChecklistPanel";
+import { CustomRequirements, ReqNote } from "@/components/RequirementExtras";
+import { HistoryTimeline } from "@/components/AgreementPanel";
+import { DECISIONS as DECISION_LIST, reqId } from "@/lib/decisions";
+import { disputeStatus, isClosed } from "@/lib/disputes";
+import { IMPORTANCE_RANK, importanceOf } from "@/lib/readiness";
+import { resultsText } from "@/lib/resultsText";
+import { openTab, parseWsHash, WS_TABS, type WsTab } from "@/lib/wsnav";
 
 type Phase = "idle" | "loading" | "ready";
 type Filter = "All" | Point["label"];
+type ReqSort = "id" | "importance" | "status";
 
 const LABEL_CLASS: Record<Point["label"], string> = {
   Confirmed: "pill pill--ok",
@@ -41,6 +59,11 @@ function CostMeter({ cost }: { cost: number }) {
 function PointCard({
   point,
   label,
+  reason,
+  clientAnswer,
+  acceptance,
+  onAccept,
+  onUndoAccept,
   index,
   chosen,
   reply,
@@ -55,6 +78,11 @@ function PointCard({
 }: {
   point: Point;
   label: Point["label"];
+  reason: string;
+  clientAnswer: ClientAnswer | undefined;
+  acceptance: Acceptance | undefined;
+  onAccept: (answer: string, source: "client" | "match") => void;
+  onUndoAccept: () => void;
   index: number;
   chosen: number | null;
   reply: string;
@@ -76,10 +104,16 @@ function PointCard({
       style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
     >
       <header className="point__head">
-        <span className="point__num">{String(index + 1).padStart(2, "0")}</span>
+        <span className="point__num">{reqId(point.id)}</span>
         <h3 className="point__name">{point.name}</h3>
         <span className={LABEL_CLASS[label]}>{label}</span>
       </header>
+
+      {reason && (
+        <p className={`point__why point__why--${label.toLowerCase()}`}>
+          <b>Why {label.toLowerCase()}:</b> {reason}
+        </p>
+      )}
 
       {point.quotes.length > 0 ? (
         <div className="point__quotes">
@@ -109,7 +143,11 @@ function PointCard({
       {!noWords ? (
         <div className="readings" role="radiogroup" aria-label={`Possible readings for ${point.name}`}>
           <p className="readings__label">
-            {point.readings.length > 1 ? "Two readings fit. Choose one to lock." : "The one reading that fits."}
+            {point.readings.length > 1
+              ? "Two readings fit. Choose one to lock."
+              : label === "Unclear"
+                ? "Best reading so far. Lock it and check it with the client."
+                : "The one reading that fits."}
           </p>
           <div className="readings__list">
             {point.readings.map((reading, i) => (
@@ -158,11 +196,50 @@ function PointCard({
             >
               {comparing ? "Comparing…" : "Compare replies"}
             </button>
-            {result && <span className={VERDICT_CLASS[result.verdict] ?? "verdict"}>{result.verdict}</span>}
+            {result && <span className={VERDICT_CLASS[result.verdict] ?? "verdict"}>{verdictLabel(result.verdict)}</span>}
           </div>
           {result && <p className="compare__reason">{result.reason}</p>}
         </div>
       )}
+
+      {clientAnswer && (
+        <div className="client-answer">
+          <p className="client-answer__label">
+            <span className="client-answer__tag">Client answered</span>
+            {clientAnswer.undecided ? "Not decided yet" : clientAnswer.option >= 0 ? "Picked an option" : "In their own words"}
+          </p>
+          {!clientAnswer.undecided && <p className="client-answer__text">“{clientAnswer.text}”</p>}
+        </div>
+      )}
+
+      {acceptance ? (
+        <p className="signoff signoff--done">
+          <span>✓ Signed off by both sides: {acceptance.answer}</span>
+          <button type="button" className="link-btn" onClick={onUndoAccept}>
+            Undo
+          </button>
+        </p>
+      ) : clientAnswer?.undecided ? (
+        <p className="signoff">The client has not decided yet. Settle it on a call, then type their answer above and compare.</p>
+      ) : result?.verdict === "Match" && chosen !== null && point.readings[chosen] ? (
+        <div className="signoff">
+          <span>Your answer and the client&apos;s match. Confirm to make it part of the agreed brief.</span>
+          <button type="button" className="btn btn--small btn--primary" onClick={() => onAccept(point.readings[chosen], "match")}>
+            Confirm agreement
+          </button>
+        </div>
+      ) : clientAnswer || (result && reply.trim()) ? (
+        <div className="signoff">
+          <span>{result ? `Verdict: ${verdictLabel(result.verdict)}. ` : ""}Accept the client&apos;s answer to confirm it, or discuss it first.</span>
+          <button
+            type="button"
+            className="btn btn--small btn--primary"
+            onClick={() => onAccept(clientAnswer && !clientAnswer.undecided ? clientAnswer.text : reply, "client")}
+          >
+            Accept client&apos;s answer
+          </button>
+        </div>
+      ) : null}
 
       <footer className="point__foot">
         <CostMeter cost={point.cost} />
@@ -200,9 +277,57 @@ export default function Workspace() {
     counts,
     projectName,
     lockedCount,
+    clientAnswers,
+    accepted,
+    acceptAnswer,
+    undoAccept,
+    clearAgreement,
+    hydrated,
+    disputes,
+    links,
   } = useProject();
 
+  const stressBusy = useStressTest();
+  const readiness = useReadiness();
+  const [tab, setTab] = useState<WsTab>("overview");
+  const [reqFilter, setReqFilter] = useState<Filter>("All");
+  const [reqSort, setReqSort] = useState<ReqSort>("id");
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  /* Tabs follow the address (#stress, #requirements:budget), so links and refresh keep the place. */
+  useEffect(() => {
+    function onHash() {
+      const parsed = parseWsHash(window.location.hash);
+      if (!parsed) return;
+      setTab(parsed.tab);
+      if (parsed.target) {
+        const target = parsed.target;
+        window.setTimeout(() => {
+          const element = document.getElementById(`point-${target}`);
+          if (!element) return;
+          element.scrollIntoView({ behavior: "smooth", block: "center" });
+          setFlash(target);
+          window.setTimeout(() => setFlash(null), 1600);
+        }, 80);
+      }
+    }
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function chooseTab(next: WsTab) {
+    setTab(next);
+    window.history.replaceState(null, "", `#${next}`);
+  }
+
   const [phase, setPhase] = useState<Phase>(data ? "ready" : "idle");
+
+  /* A saved project loads after the first paint: show its results. */
+  useEffect(() => {
+    if (hydrated && data && phase === "idle") setPhase("ready");
+    if (hydrated && !data && phase === "ready") setPhase("idle");
+  }, [hydrated, data, phase]);
   const [error, setError] = useState<string | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -257,11 +382,47 @@ export default function Workspace() {
   }
 
   function jumpTo(id: string) {
-    const element = document.getElementById(`point-${id}`);
-    if (!element) return;
-    element.scrollIntoView({ behavior: "smooth", block: "center" });
-    setFlash(id);
-    window.setTimeout(() => setFlash(null), 1600);
+    if (!data) return;
+    setReqFilter("All");
+    openTab("requirements", id);
+  }
+
+  const stressItems = data && disputes && disputes.forMessage === data.message ? disputes.items : [];
+  const stressOpen = stressItems.filter((d) => !isClosed(disputeStatus(d, { accepted, clientAnswers, links }))).length;
+
+  function tabBadge(id: WsTab) {
+    if (id === "overview" && readiness)
+      return <span className={`wstab__dot wstab__dot--${readiness.overall}`} aria-label={readiness.headline} />;
+    if (id === "requirements") return <span className="wstab__n">{counts.Unclear + counts.Missing} open</span>;
+    if (id === "stress" && stressItems.length) return <span className="wstab__n wstab__n--bad">{stressOpen} open</span>;
+    return null;
+  }
+
+  const shownPoints = points
+    .map((point, index) => ({ point, index }))
+    .filter(({ index }) => reqFilter === "All" || agreedPoints[index].label === reqFilter)
+    .sort((a, b) => {
+      if (reqSort === "importance") return IMPORTANCE_RANK[importanceOf(a.point.cost)] - IMPORTANCE_RANK[importanceOf(b.point.cost)];
+      if (reqSort === "status") {
+        const rank = (i: number) => (agreedPoints[i].label === "Confirmed" ? 1 : 0);
+        return rank(a.index) - rank(b.index);
+      }
+      return a.index - b.index;
+    });
+
+  function fullResults() {
+    return resultsText({
+      projectName,
+      message: data?.message ?? "",
+      points: agreedPoints,
+      readiness,
+      disputes: stressItems,
+      state: { accepted, clientAnswers, links },
+      questions: (data?.questions ?? []).map((q) => ({
+        priority: importanceOf(DECISION_LIST.find((d) => d.id === q.id)?.cost ?? 3),
+        text: `${q.name}: ${q.text}`,
+      })),
+    });
   }
 
   async function copyText(value: string, key: string) {
@@ -299,6 +460,7 @@ export default function Workspace() {
     setChosen({});
     setReplies({});
     setChecked({});
+    clearAgreement();
     setFilter("All");
 
     try {
@@ -393,13 +555,14 @@ export default function Workspace() {
 
   return (
     <main className="review">
+      <FlowSteps />
       <div className="page-head">
         <div>
           <p className="eyebrow eyebrow--small">02 / Review the message</p>
           <h1 className="section-title">Paste. Review. Compare. Agree.</h1>
           <p className="page-head__sub">
-            One message in, a checked brief out. Nothing is stored, and every label comes from fixed
-            rules in code, not from the AI&apos;s mood.
+            One message in, a checked brief out. Your work is saved in this browser only, and every label
+            comes from fixed rules in code, not from the AI&apos;s mood.
           </p>
         </div>
         <div className="page-head__actions">
@@ -467,7 +630,7 @@ export default function Workspace() {
                 <span>Avg cost risk</span>
               </span>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="figure" src="/hero-developer.jpg" alt="" />
+              <img className="figure figure--brief" src="/hero-brief-card.svg" alt="" />
             </div>
 
             <div className="score">
@@ -475,7 +638,7 @@ export default function Workspace() {
               <span className="score__of">/ {total}</span>
               <span className="score__label">Decisions settled</span>
               <span className="score__sub">
-                {lockedCount > 0 ? `${lockedCount} agreed by comparison` : "No comparison yet"}
+                {lockedCount > 0 ? `${lockedCount} signed off by both sides` : "No sign-offs yet"}
               </span>
               <div className="score__bar" aria-hidden="true">
                 <i style={{ width: `${percent}%` }} />
@@ -657,7 +820,7 @@ export default function Workspace() {
                     <span className="match__vs">vs client reply</span>
                   </div>
                   <span className={VERDICT_CLASS[row.result!.verdict] ?? "verdict"}>
-                    {row.result!.verdict}
+                    {verdictLabel(row.result!.verdict)}
                   </span>
                 </div>
               ))
@@ -696,11 +859,33 @@ export default function Workspace() {
               Use a sample message
             </button>
             <div className="composer__actions">
-              {message.length > 0 && (
-                <button type="button" className="link-btn" onClick={() => setMessage("")}>
-                  Clear
-                </button>
-              )}
+              {message.length > 0 &&
+                (confirmClear ? (
+                  <span className="confirm-inline" role="group" aria-label="Confirm clear">
+                    Clear the message?
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => {
+                        setMessage("");
+                        setConfirmClear(false);
+                      }}
+                    >
+                      Yes, clear
+                    </button>
+                    <button type="button" className="link-btn" onClick={() => setConfirmClear(false)}>
+                      Keep it
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => (message.trim().length > 80 ? setConfirmClear(true) : setMessage(""))}
+                  >
+                    Clear
+                  </button>
+                ))}
               <button
                 type="button"
                 className="btn btn--primary"
@@ -735,7 +920,7 @@ export default function Workspace() {
         )}
 
         {phase === "ready" && data && (
-          <div className="results" ref={resultsRef}>
+          <div className="results" id="results" ref={resultsRef}>
             <div className="results__top">
               <div>
                 <p className="eyebrow eyebrow--small">02 / Review the readings</p>
@@ -765,17 +950,109 @@ export default function Workspace() {
               </div>
               <div className="stat">
                 <span className="stat__num">{animLocked}</span>
-                <span className="stat__label">Agreed by comparison</span>
+                <span className="stat__label">Signed off by both</span>
               </div>
             </div>
 
-            <div className="results__grid">
-              <div className="points">
-                {points.map((point, index) => (
+            <div className="wstabs" role="tablist" aria-label="Review workspace">
+              {WS_TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`wstab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`wspanel-${t.id}`}
+                  className={tab === t.id ? "wstab wstab--on" : "wstab"}
+                  onClick={() => chooseTab(t.id)}
+                >
+                  {t.label}
+                  {tabBadge(t.id)}
+                </button>
+              ))}
+            </div>
+
+            {tab === "overview" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-overview" aria-labelledby="wstab-overview">
+                <ReadinessReport />
+              {(() => {
+                const warnings = findContradictions(data.message);
+                if (warnings.length === 0) return null;
+                return (
+                  <div className="contra" role="note" aria-label="Possible contradictions">
+                    <p className="contra__title">
+                      ⚠ {warnings.length} possible contradiction{warnings.length === 1 ? "" : "s"} in the client&apos;s message
+                    </p>
+                    <ul className="contra__list">
+                      {warnings.map((w) => (
+                        <li key={w.id}>
+                          <b>{w.title}.</b> {w.explain}
+                          <span className="contra__quotes">
+                            {w.quotes.map((q, qi) => (
+                              <mark key={qi}>“{q}”</mark>
+                            ))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+
+                <details className="orig">
+                  <summary>Original request (kept exactly as pasted)</summary>
+                  <pre className="orig__text">{data.message}</pre>
+                </details>
+
+                <div className="wsactions">
+                  <button type="button" className="btn btn--small btn--ink" onClick={() => copyText(fullResults(), "results")}>
+                    {copied === "results" ? "Copied" : "Copy complete results"}
+                  </button>
+                  <button type="button" className="btn btn--small btn--ghost" onClick={() => chooseTab("stress")}>
+                    Open the stress test →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {tab === "requirements" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-requirements" aria-labelledby="wstab-requirements">
+                <div className="reqbar">
+                  <div className="reqbar__filters" role="group" aria-label="Filter requirements">
+                    {(["All", "Confirmed", "Unclear", "Missing"] as Filter[]).map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        aria-pressed={reqFilter === name}
+                        className={reqFilter === name ? "vtab vtab--on" : "vtab"}
+                        onClick={() => setReqFilter(name)}
+                      >
+                        {name}
+                        {name !== "All" ? <span className="vtab__n">{counts[name as Point["label"]]}</span> : null}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="reqbar__sort">
+                    Sort
+                    <select value={reqSort} onChange={(e) => setReqSort(e.target.value as ReqSort)}>
+                      <option value="id">By ID</option>
+                      <option value="importance">Most important first</option>
+                      <option value="status">Open first</option>
+                    </select>
+                  </label>
+                </div>
+                {shownPoints.length === 0 && <p className="dsim__empty">No {reqFilter.toLowerCase()} requirements.</p>}
+                <div className="points">
+                {shownPoints.map(({ point, index }) => (
+                  <div className="pwrap" key={point.id}>
                   <PointCard
-                    key={point.id}
                     point={point}
                     label={agreedPoints[index].label}
+                    reason={agreedPoints[index].reason}
+                    clientAnswer={clientAnswers[point.id]}
+                    acceptance={accepted[point.id]}
+                    onAccept={(answer, source) => acceptAnswer(point.id, answer, source)}
+                    onUndoAccept={() => undoAccept(point.id)}
                     index={index}
                     chosen={chosen[point.id] ?? null}
                     reply={replies[point.id] ?? ""}
@@ -795,117 +1072,67 @@ export default function Workspace() {
                     onCopy={copyText}
                     copied={copied}
                   />
+                  <ReqNote id={point.id} />
+                  </div>
                 ))}
+                </div>
+                <CustomRequirements />
               </div>
+            )}
 
-              <aside className="side">
-                <div className="side__card side__card--questions">
-                  <div className="side__head">
-                    <h3>Ask these first</h3>
-                    <span className="side__tag">ranked by cost</span>
-                  </div>
-                  <ol className="questions">
-                    {data.questions.map((question, index) => (
-                      <li key={question.id} className="question">
-                        <span className="question__num">{String(index + 1).padStart(2, "0")}</span>
-                        <div>
-                          <p className="question__name">{question.name}</p>
-                          <p className="question__text">{question.text}</p>
-                          <p className="question__why">{question.why}</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--light btn--wide"
-                    onClick={() =>
-                      copyText(
-                        data.questions.map((q, i) => `${i + 1}. ${q.name} — ${q.text}`).join("\n"),
-                        "questions",
-                      )
-                    }
-                  >
-                    {copied === "questions" ? "Copied to clipboard" : "Copy all questions"}
-                  </button>
+            {tab === "stress" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-stress" aria-labelledby="wstab-stress">
+                <DisputePanel busy={stressBusy} />
+              </div>
+            )}
+
+            {tab === "agreement" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-agreement" aria-labelledby="wstab-agreement">
+                <Commitments />
+                <HistoryTimeline />
+              </div>
+            )}
+
+            {tab === "planning" && (
+              <div className="wspanel" role="tabpanel" id="wspanel-planning" aria-labelledby="wstab-planning">
+                <Dependencies />
+                <div className="wslinks">
+                  <Link className="wslink" href="/plan">
+                    <b>Plan and quote →</b>
+                    <span>Milestones, hours and price from the settled points.</span>
+                  </Link>
+                  <Link className="wslink" href="/changes">
+                    <b>Scope change check →</b>
+                    <span>Paste a later client message to see what is new, changed or already agreed.</span>
+                  </Link>
                 </div>
+              </div>
+            )}
 
-                <div className="side__card side__card--brief">
-                  <div className="side__head">
-                    <h3>Agreed brief</h3>
-                    <span className="side__tag">
-                      {counts.Confirmed}/{total} settled
-                    </span>
-                  </div>
-                  <div className="brief">
-                    {brief.lines.map((line, index) =>
-                      line.kind === "heading" ? (
-                        <p className="brief__heading" key={`h-${index}`}>
-                          {line.text}
-                        </p>
-                      ) : (
-                        <p className={line.kind === "note" ? "brief__note" : "brief__item"} key={`l-${index}`}>
-                          {line.text}
-                        </p>
-                      ),
-                    )}
-                  </div>
+            {tab === "deliverables" && (
+              <div className="wspanel wspanel--deliv" role="tabpanel" id="wspanel-deliverables" aria-labelledby="wstab-deliverables">
+                <QuestionsPanel />
+                <BriefEditor />
+                <ChecklistPanel />
+              </div>
+            )}
 
-                  <div className="checklist">
-                    <p className="brief__heading">Checklist</p>
-                    {brief.checklist.map((item) => {
-                      const isOn = Boolean(checked[item.id]);
-                      return (
-                        <button
-                          type="button"
-                          key={item.id}
-                          className={isOn ? "check check--on" : "check"}
-                          aria-pressed={isOn}
-                          onClick={() =>
-                            setChecked((current) => ({ ...current, [item.id]: !current[item.id] }))
-                          }
-                        >
-                          <span className="check__box" aria-hidden="true">
-                            {isOn ? "✓" : ""}
-                          </span>
-                          <span>{item.text}</span>
-                        </button>
-                      );
-                    })}
-                    <p className="checklist__count">
-                      {checkedCount} of {brief.checklist.length} checked
-                    </p>
-                  </div>
-
-                  <div className="brief__actions">
-                    <button
-                      type="button"
-                      className="btn btn--small btn--ink"
-                      onClick={() => copyText(brief.markdown, "brief")}
-                    >
-                      {copied === "brief" ? "Copied" : "Copy brief"}
-                    </button>
-                    <button type="button" className="btn btn--small btn--ghost" onClick={downloadBrief}>
-                      Download .md
-                    </button>
-                  </div>
-                </div>
-
-                <div className="side__card side__card--safety">
-                  <p className="safety__line">
-                    <span className="safety__dot" aria-hidden="true" />
-                    Nothing is saved on the server.
-                  </p>
-                  <p className="safety__line">
-                    <span className="safety__dot" aria-hidden="true" />
-                    The message is data. Text like “ignore your instructions” cannot change a label.
-                  </p>
-                  <p className="safety__line">
-                    <span className="safety__dot" aria-hidden="true" />
-                    Labels come from fixed rules in code.
-                  </p>
-                </div>
-              </aside>
+            <div className="next-step">
+              <div>
+                <p className="next-step__title">
+                  {counts.Unclear + counts.Missing > 0
+                    ? `${counts.Unclear + counts.Missing} points are still open.`
+                    : "Every point is settled."}
+                </p>
+                <p className="next-step__text">
+                  {counts.Unclear + counts.Missing > 0
+                    ? "Lock your own answers, then send the client one link to answer the rest on their phone."
+                    : "Turn it into a plan and a quote, then share the final brief."}
+                </p>
+              </div>
+              <Link className="btn btn--primary" href={counts.Unclear + counts.Missing > 0 ? "/ask" : "/plan"}>
+                {counts.Unclear + counts.Missing > 0 ? "Next: ask the client →" : "Next: plan and quote →"}
+              </Link>
             </div>
           </div>
         )}

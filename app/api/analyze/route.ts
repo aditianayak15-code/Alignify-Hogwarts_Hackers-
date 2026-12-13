@@ -1,7 +1,7 @@
 import { DECISIONS } from "@/lib/decisions";
 import { analyzeReplySchema, parseJsonLoose } from "@/lib/schema";
 import { ANALYZE_SYSTEM, buildAnalyzePrompt } from "@/lib/prompt";
-import { askGemini, geminiConfigured } from "@/lib/gemini";
+import { askGemini, describeProblem, geminiConfigured, PROBLEM_TEXT } from "@/lib/gemini";
 import { verifyQuotes } from "@/lib/quotes";
 import { labelFor } from "@/lib/labels";
 import { backupReview } from "@/lib/backup";
@@ -26,7 +26,7 @@ interface RawReply {
 }
 
 export async function POST(request: Request) {
-  if (!allowRequest(visitorKey(request))) {
+  if (!allowRequest(`analyze:${visitorKey(request)}`, 12)) {
     return fail("You reached the limit for this minute. Please wait a moment.", 429);
   }
 
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
 
   let aiReplies: RawReply[] = [];
   let usedBackup = true;
+  let aiProblem: string | undefined = geminiConfigured() ? undefined : PROBLEM_TEXT["no-key"];
 
   if (geminiConfigured()) {
     try {
@@ -66,10 +67,12 @@ export async function POST(request: Request) {
         usedBackup = false;
       } else {
         console.warn("analyze: reply did not match the schema");
+        aiProblem = PROBLEM_TEXT["bad-reply"];
       }
     } catch (error) {
-      // Timeouts, rate limits and broken JSON all land here.
+      // Bad key, rate limits, timeouts and broken JSON all land here.
       console.warn("analyze: live AI failed:", error instanceof Error ? error.message : error);
+      aiProblem = describeProblem(error);
       usedBackup = true;
     }
   }
@@ -95,13 +98,16 @@ export async function POST(request: Request) {
       .filter((v) => v.length > 0)
       .slice(0, 5);
 
+    const verdict = labelFor(readings, quotes, vagueWords);
+
     return {
       id: decision.id,
       name: decision.name,
-      label: labelFor(readings, quotes),
+      label: verdict.label,
+      reason: verdict.reason,
       quotes,
       readings,
-      vagueWords,
+      vagueWords: verdict.vague,
       question: decision.question,
       cost: decision.cost,
     };
@@ -128,10 +134,9 @@ export async function POST(request: Request) {
       missing: stats.Missing,
     },
     notice: usedBackup
-      ? geminiConfigured()
-        ? "The live AI did not answer in time. The backup rules reviewed this message instead."
-        : "Live AI is not set up, so the backup rules reviewed this message. Labels and quotes still work."
+      ? `${aiProblem ?? PROBLEM_TEXT.timeout} The backup rules reviewed this message instead, using the same labelling rules.`
       : undefined,
+    aiProblem: usedBackup ? aiProblem : undefined,
   };
 
   return Response.json(payload);

@@ -145,7 +145,7 @@ export function backupReview(message: string): RuleReply[] {
         "pages",
         [sentenceAtIndex(text, namedPage.index)],
         [`The ${pageName} page only`, `The ${pageName} page and others`],
-        ["some"],
+        [],
       ),
     );
   } else {
@@ -264,7 +264,8 @@ export function backupReview(message: string): RuleReply[] {
   // Style
   const style = /\b(clean|modern|minimal|elegant|luxur\w*|bold|colourful|colorful|dark|bright|professional|playful|premium|simple|traditional|rustic|sleek|futuristic)\b/i.exec(text);
   if (style) {
-    out.push(reply("style", [sentenceAtIndex(text, style.index)], [`A ${style[1].toLowerCase()} look`], [style[1].toLowerCase()]));
+    const styleSentence = sentenceAtIndex(text, style.index);
+    out.push(reply("style", [styleSentence], [`A ${style[1].toLowerCase()} look`], vagueIn(styleSentence ?? "")));
   } else {
     out.push(EMPTY("style"));
   }
