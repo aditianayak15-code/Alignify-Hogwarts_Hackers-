@@ -90,6 +90,7 @@ export function buildBrief(points: Point[], projectName: string): BriefOutput {
 /** Pick a short project name from the message, for the brief title. */
 export function projectNameFrom(message: string): string {
   const parts = message
+    .replace(/^\[[^\]]{1,40}\] [^:\n]{1,80}: (\(voice note\) )?/gm, "")
     .split(/[\n.!?]+/)
     .map((part) => part.trim())
     .filter(Boolean);

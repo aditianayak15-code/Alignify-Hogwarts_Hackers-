@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { useProject } from "./ProjectProvider";
+import { useAuth } from "./AuthProvider";
+import { useCloudSync } from "./CloudSync";
 
 /** The one way to move between pages: the sidebar (a bottom bar on phones). */
 const PAGES: Array<{ href: string; label: string; short: string; icon: IconName }> = [
@@ -16,6 +18,8 @@ const PAGES: Array<{ href: string; label: string; short: string; icon: IconName 
   { href: "/plan", label: "Plan and quote", short: "Plan", icon: "plan" },
   { href: "/brief", label: "Final brief", short: "Brief", icon: "brief" },
   { href: "/changes", label: "Scope check", short: "Scope", icon: "shield" },
+  { href: "/delivery", label: "Delivery and payments", short: "Delivery", icon: "coin" },
+  { href: "/account", label: "Account and cloud", short: "Account", icon: "user" },
 ];
 
 /** Links shown in the thin top bar on wide screens. */
@@ -24,15 +28,18 @@ const TOP_LINKS = [
   { href: "/ask", label: "Ask" },
   { href: "/plan", label: "Plan" },
   { href: "/brief", label: "Brief" },
+  { href: "/delivery", label: "Delivery" },
 ];
 
 /** Pages the client opens from a link: no developer tools around them. */
-const CLIENT_PAGES = ["/client", "/agreement"];
+const CLIENT_PAGES = ["/client", "/agreement", "/approve", "/join", "/room"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
   const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
+  const auth = useAuth();
+  const cloud = useCloudSync();
   const [progress, setProgress] = useState(0);
 
   /* Thin reading bar under the top bar. */
@@ -64,8 +71,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <span className="brand">
             <span className="brand__mark" aria-hidden="true">A</span>
             <span className="brand__word">Alignify</span>
-            <span className="brand__tag">Project questions</span>
+            <span className="brand__tag">Project room</span>
           </span>
+          {auth.user && (
+            <span className="client-shell__who">
+              {auth.displayName || auth.user.email}
+              <button type="button" className="linkbtn" onClick={() => void auth.signOut()}>
+                Sign out
+              </button>
+            </span>
+          )}
         </header>
         <div className="client-shell__body">{children}</div>
         <footer className="client-shell__foot">
@@ -136,6 +151,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <span className="topbar__pname">{projectName}</span>
               {(archivedAt || closedAt) && <span className="topbar__closed">{archivedAt ? "Archived" : "Closed"}</span>}
             </span>
+          )}
+          {auth.cloud && auth.ready && (
+            <Link
+              href="/account"
+              className={`cloudchip cloudchip--${cloud.state}`}
+              title={cloud.error ?? (auth.user ? `Signed in as ${auth.user.email}` : "Sign in to save projects to the cloud")}
+            >
+              <span className="cloudchip__dot" aria-hidden="true" />
+              {!auth.user
+                ? "Sign in"
+                : cloud.state === "saving"
+                  ? "Saving…"
+                  : cloud.state === "saved"
+                    ? "Saved to cloud"
+                    : cloud.state === "error"
+                      ? "Not saved"
+                      : auth.displayName || "Account"}
+            </Link>
           )}
           <span className="scroll-progress" aria-hidden="true">
             <span style={{ transform: `scaleX(${progress})` }} />

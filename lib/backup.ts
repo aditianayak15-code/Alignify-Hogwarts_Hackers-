@@ -11,7 +11,7 @@ export interface RuleReply {
   vagueWords: string[];
 }
 
-const SENTENCE_SPLIT = /(?<=[.!?;\n])\s+/;
+const SENTENCE_SPLIT = /(?<=[.!?;])\s+|\s*\n+\s*/;
 
 function sentences(message: string): string[] {
   return message
@@ -305,3 +305,34 @@ export function backupReview(message: string): RuleReply[] {
   return out;
 }
 
+
+/**
+ * Rule-based review of an imported conversation (one message per line, prefixes already masked).
+ * Each message is checked on its own so the LATEST message on a decision gives the reading, and
+ * when an earlier message also spoke to it, both quotes are kept so a change of mind can be shown.
+ * Decisions only visible across messages fall back to the whole-text review.
+ */
+export function backupReviewConversation(masked: string): RuleReply[] {
+  const whole = backupReview(masked);
+  const perLine = masked.split("\n").map((line) => backupReview(line).filter((r) => r.quotes.some((q) => q && q.trim())));
+  const ids = new Set([...whole.map((r) => r.id), ...perLine.flat().map((r) => r.id)]);
+  const out: RuleReply[] = [];
+  for (const id of ids) {
+    const hits = perLine.map((rs) => rs.find((r) => r.id === id)).filter((r): r is RuleReply => Boolean(r));
+    if (hits.length === 0) {
+      const w = whole.find((r) => r.id === id);
+      if (w) out.push(w);
+      continue;
+    }
+    const first = hits[0];
+    const last = hits[hits.length - 1];
+    const quotes = first === last || first.quotes[0] === last.quotes[0] ? last.quotes : [first.quotes[0], last.quotes[0]];
+    out.push({
+      id,
+      quotes: quotes.filter(Boolean),
+      readings: last.readings,
+      vagueWords: [...new Set(hits.flatMap((h) => h.vagueWords))],
+    });
+  }
+  return out;
+}

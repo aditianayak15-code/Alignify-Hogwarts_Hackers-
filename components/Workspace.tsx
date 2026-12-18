@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SAMPLE } from "./sample";
+import { MAX_MESSAGE_CHARS } from "@/lib/limits";
+import QuotesWithSources from "./QuotesWithSources";
+import ConversationImport from "./ConversationImport";
 import { DECISIONS } from "@/lib/decisions";
 import type { AnalyzeResponse, CompareResponse, Point } from "@/lib/types";
 import { useProject, type Acceptance, type ClientAnswer } from "./ProjectProvider";
@@ -11,6 +14,7 @@ import { Icon } from "./icons";
 import FlowSteps from "./FlowSteps";
 import { verdictLabel } from "@/lib/verdicts";
 import { findContradictions } from "@/lib/contradictions";
+import { maskStamps } from "@/lib/conversation";
 import DisputePanel, { useStressTest } from "@/components/DisputePanel";
 import ReadinessReport, { useReadiness } from "@/components/ReadinessReport";
 import Commitments from "@/components/Commitments";
@@ -75,7 +79,9 @@ function PointCard({
   onCompare,
   onCopy,
   copied,
+  source,
 }: {
+  source: string;
   point: Point;
   label: Point["label"];
   reason: string;
@@ -116,13 +122,7 @@ function PointCard({
       )}
 
       {point.quotes.length > 0 ? (
-        <div className="point__quotes">
-          {point.quotes.map((quote) => (
-            <blockquote key={quote.start} className="quote">
-              <mark>{quote.text}</mark>
-            </blockquote>
-          ))}
-        </div>
+        <QuotesWithSources point={point} source={source} />
       ) : (
         <p className="point__empty">
           No words in the message on this point. Nothing to quote, so nothing is assumed.
@@ -351,7 +351,7 @@ export default function Workspace() {
     return () => clearInterval(timer);
   }, [phase]);
 
-  const overLimit = message.length > 5000;
+  const overLimit = message.length > MAX_MESSAGE_CHARS;
 
   const checkedCount = brief.checklist.filter((item) => checked[item.id]).length;
 
@@ -527,7 +527,10 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingAnalyze]);
 
+  const [imported, setImported] = useState<string | null>(null);
+
   function loadSample() {
+    setImported(null);
     setMessage(SAMPLE);
     setData(null);
     setPhase("idle");
@@ -841,9 +844,25 @@ export default function Workspace() {
               <b>01</b> Paste the client&apos;s message
             </span>
             <span className={overLimit ? "counter counter--bad" : "counter"}>
-              {message.length.toLocaleString()} / 5,000
+              {message.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}
             </span>
           </div>
+          <ConversationImport
+            pasted={message}
+            disabled={phase === "loading"}
+            onUse={(transcript, summary) => {
+              setMessage(transcript);
+              setData(null);
+              setPhase("idle");
+              setError(null);
+              setImported(summary);
+            }}
+          />
+          {imported && (
+            <p className="convimp__done" role="status">
+              ✓ Imported: {imported}. Review it below, then press Analyse.
+            </p>
+          )}
           <textarea
             className="composer__input"
             value={message}
@@ -976,7 +995,7 @@ export default function Workspace() {
               <div className="wspanel" role="tabpanel" id="wspanel-overview" aria-labelledby="wstab-overview">
                 <ReadinessReport />
               {(() => {
-                const warnings = findContradictions(data.message);
+                const warnings = findContradictions(maskStamps(data.message));
                 if (warnings.length === 0) return null;
                 return (
                   <div className="contra" role="note" aria-label="Possible contradictions">
@@ -1046,6 +1065,7 @@ export default function Workspace() {
                 {shownPoints.map(({ point, index }) => (
                   <div className="pwrap" key={point.id}>
                   <PointCard
+                    source={data.message}
                     point={point}
                     label={agreedPoints[index].label}
                     reason={agreedPoints[index].reason}

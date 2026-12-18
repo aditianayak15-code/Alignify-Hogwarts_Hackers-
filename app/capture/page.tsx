@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import FlowSteps from "@/components/FlowSteps";
 import MembraneUpload from "@/components/capture/MembraneUpload";
 import { joinChunks, peakLevel, resample, wavPieces } from "@/lib/wav";
+import { MAX_MESSAGE_CHARS } from "@/lib/limits";
 
 /* ---- the browser speech API, typed just enough ---- */
 
@@ -533,8 +534,8 @@ export default function CapturePage() {
       setError("There are not enough words yet. Record a little more, or type the message below.");
       return;
     }
-    if (clean.length > 5000) {
-      setError("That is more than 5,000 characters. Please shorten it before the review.");
+    if (clean.length > MAX_MESSAGE_CHARS) {
+      setError(`That is more than ${MAX_MESSAGE_CHARS.toLocaleString()} characters. Please shorten it before the review.`);
       return;
     }
     /* Keep the current project safe: a new recording becomes its own project. */
@@ -682,8 +683,8 @@ export default function CapturePage() {
                 </select>
               </label>
             )}
-            <span className={shown.length > 5000 ? "counter counter--bad" : "counter"}>
-              {shown.length.toLocaleString()} / 5,000
+            <span className={shown.length > MAX_MESSAGE_CHARS ? "counter counter--bad" : "counter"}>
+              {shown.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}
             </span>
           </div>
 

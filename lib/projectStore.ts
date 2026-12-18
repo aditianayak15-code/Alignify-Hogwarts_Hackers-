@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BriefSection, ClientQ, QOverride, Task } from "./deliverables";
+import type { Milestone, PaymentTerms } from "./delivery";
 import type { DisputeSet } from "./disputes";
 import type { AgreementVersion, HistoryEvent, ScopeChange, ShareLink } from "./records";
 import type { AnalyzeResponse, CompareResponse } from "./types";
@@ -59,6 +60,16 @@ export interface SavedProject {
   tasks?: Task[] | null;
   /** Requirements the developer added. Never treated as the client's words. */
   customReqs?: CustomReq[];
+  /** Payment plan and delivery: milestones with proof, approval and payments (tracking only). */
+  milestones?: Milestone[];
+  terms?: PaymentTerms;
+  /** Questions shared in the cloud project room (Improvement 1). Null until the room is used. */
+  room?: RoomState | null;
+}
+
+export interface RoomState {
+  questionIds: string[];
+  sharedAt: string;
 }
 
 export interface CustomReq {
@@ -148,6 +159,11 @@ export function normaliseProject(p: SavedProject): SavedProject {
     briefDoc: p.briefDoc && Array.isArray(p.briefDoc.sections) ? p.briefDoc : null,
     tasks: Array.isArray(p.tasks) ? p.tasks : null,
     customReqs: Array.isArray(p.customReqs) ? p.customReqs : [],
+    room: p.room && Array.isArray(p.room.questionIds) ? { questionIds: p.room.questionIds.filter((x) => typeof x === "string"), sharedAt: String(p.room.sharedAt ?? "") } : null,
+    milestones: Array.isArray(p.milestones)
+      ? p.milestones.map((m) => ({ ...m, proof: m.proof ?? [], changeRequests: m.changeRequests ?? [], payments: m.payments ?? [], reqIds: m.reqIds ?? [] }))
+      : [],
+    terms: p.terms && typeof p.terms.payWithinDays === "number" ? p.terms : undefined,
   };
 }
 

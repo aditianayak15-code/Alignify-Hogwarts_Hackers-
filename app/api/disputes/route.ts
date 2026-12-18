@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_CHARS } from "@/lib/limits";
 import { z } from "zod";
 import { DECISIONS, type DecisionId } from "@/lib/decisions";
 import { simulateDisputes, ROLES, type Dispute, type DisputeRole } from "@/lib/disputes";
@@ -12,7 +13,7 @@ export const maxDuration = 60;
 const IDS = DECISIONS.map((d) => d.id) as [DecisionId, ...DecisionId[]];
 
 const Body = z.object({
-  message: z.string().min(10).max(5000),
+  message: z.string().min(10).max(MAX_MESSAGE_CHARS),
   points: z
     .array(
       z.object({

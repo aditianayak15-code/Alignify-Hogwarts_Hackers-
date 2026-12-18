@@ -1,43 +1,57 @@
 # Alignify — Settle It Before You Build It
 
-Alignify helps freelancers, agencies and their clients agree on a project **before** any work starts. It finds what is clear, unclear or missing in a client's request, lets both sides answer the open points independently, and turns what they agree into a signed project brief.
+Alignify helps freelancers, agencies and their clients agree on a project **before** work starts, and keeps that agreement honest while the work is delivered and paid for. It finds what is clear, unclear or missing in a client's request, lets both sides answer the open points independently, turns what they agree into a versioned brief, and tracks milestones, approvals and payments against it.
 
+**Live:** https://alignify-hogwarts-hackers.vercel.app
 
-## 🎯 Problem We Aim to Solve
+## 🎯 Problem we solve
 
-Clients rarely send a complete brief. A message like *"We need a modern website, ready soon, budget is flexible"* hides the decisions that matter most: what is delivered, how many pages, the real deadline, the real budget. The developer guesses, the guess is wrong, and the project ends in rework, scope creep and arguments about money.
+Clients rarely send a complete brief. A message like *"We need a modern website, ready soon, budget is flexible"* hides the decisions that matter: what is delivered, how many pages, the real deadline, the real budget. The developer guesses, the guess is wrong, and the project ends in rework, scope creep and arguments about money.
 
-## 🧩 How It Works
+## 🆕 What's new in Round 3
 
-Alignify guides you through five steps, shown at the top of every page.
+These are the three improvements we committed to in Round 2.
 
-1. **Add the message.** Paste the client's message, or record the call. Gemini listens to the recording and writes it exactly as spoken: English, Hindi or Hinglish, detected automatically and never translated. Chrome and Edge also show the words live while you speak.
-2. **Review.** Alignify checks 11 decisions (deliverable, scope and pages, deadline, budget, definition of done, content, revisions, audience, look and feel, references, tools and integrations) and labels each one **Confirmed**, **Unclear** or **Missing**, with a one-line reason.
-3. **Ask the client.**
-   - The developer locks their own answer for each open point. This stays private.
-   - The developer sends the client **one link** (WhatsApp, email or copy).
-   - The client answers on their phone. They can pick an option, write their own answer, or say "Not decided yet". They never see the developer's answers, so neither side influences the other.
-   - The client confirms their answers and sends back a reply link. Alignify compares both sides automatically: **Match**, **Partial**, **Conflict** or **No clear answer**.
-4. **Sign off.** A point only counts as agreed when **both sides** have committed: the client confirmed their answer, and the developer clicks **Confirm agreement** or **Accept client's answer**.
-5. **Plan, quote and final brief.** Agreed points become a build plan, an hours estimate and a printable brief (**Print / Save as PDF**) with signature lines. Open points stay listed as "Still to confirm" and are kept out of the price.
+### 1. Shared project room, with accounts and cloud sync
+- Sign in with email and password (Google sign-in is built in and turns on once it is configured in Supabase).
+- While signed in, the open project saves itself to your account and opens on any device. **Account → Move to my account** uploads projects that were only in this browser, in one click.
+- On **Ask the client**, **Open the project room** creates an invite link. The client signs in once and, on their phone, answers the questions, reads the agreement as you write it, confirms each version or asks a question, and approves deliveries. Everything appears on your side **live**, with their name and time.
+- Your locked answers stay hidden from the client until they have answered that same question themselves ("Not decided yet" doesn't count). This is enforced by the database, not by the page.
+- The client's words are written by the client only. You can read them but cannot change them (also enforced by the database).
+- Every answer, confirmation, approval and change is stored with who and when, and shown in the room's activity feed.
+- Without an account, everything still works in the browser, and the one-off client link from Round 2 is still there.
 
-6. **Agreement versions.** Save what is agreed as version 1, then send it to the client to review and confirm. The client's name and the time are recorded. Saved versions never change; any later change creates a new version.
-7. **Scope check.** When the client asks for something new, paste their message on the **Scope** page. Alignify compares it with the saved agreement and marks each request as *Already agreed*, *Clarification*, *Correction*, *Change to agreed work* or *New work*, with the client's exact words beside the agreed text and an estimate of extra hours, cost and days. Approving a change saves a new agreement version.
+### 2. Milestones, delivery proof and payment tracking, linked to the agreed brief
+- An optional advance plus paid milestones, each linked to the agreed requirements (R-01…).
+- The payment plan is saved inside the agreement version, so the client confirms scope and money together. If an amount, title or date changes afterwards, the page says it must be confirmed again.
+- Each milestone moves *Planned → In progress → Delivered → Approved / Changes requested*. Add proof (link and note). In the project room the client approves or asks for changes from their phone, with name, time and note. A new delivery needs a new decision.
+- Mark invoices, and record part or full payments with a reference (for example a UPI reference). Unpaid invoices past the agreed terms show as **Overdue**.
+- Approved scope changes can be priced as new milestones.
+- **Project record**: the original request, requirements, every agreement version and who confirmed it, milestones, proof, approvals (and how they were given), payments, scope changes and the full history. Export as .md or print.
+- Tracking only: no money moves through Alignify.
 
-8. **One review workspace, in tabs.** After *Analyse*, everything is on one page:
-   - **Overview & readiness**: a build-readiness report (*Ready*, *Ready with outstanding decisions* or *Not ready*), calculated only from real decision states. It is never *Ready* while a critical decision is open, an answer conflicts, or a serious stress-test finding is unresolved. Each area shows its importance, evidence, what is open and the next action. The original request is kept exactly as pasted, and *Copy complete results* copies everything.
-   - **Requirements**: each requirement has a stable ID (R-01…), the client's exact words, Confirmed / Unclear / Missing, two readings where the words allow them, filter and sort, your own notes, and requirements you add yourself (always labelled as yours, never as Confirmed).
-   - **Brief Stress Test**: *Find what your brief fails to answer before your project begins.* Possible future disputes from three views (the client: *"That's not what I asked for"*; the developer: *"That was never included in the agreed scope"*; the project manager: *"Nobody defined what completion meant"*). Each finding has a severity with its reason, what the client may expect versus what the builder may assume, the gap, and an exact quote or a "missing information" label. Invented AI quotes are dropped, and a clear brief gets no findings. You can ask the client, mark resolved (with a note), edit, dismiss and reopen; unresolved, resolved and dismissed findings are shown separately.
-   - **Agreement**: client vs builder. The client's words stay untouched on one side and your proposal is on the other. Each requirement moves through *Awaiting clarification → Builder review pending → Agreed*, or *Declined* / *Needs renegotiation*. A client clarification is never counted as your agreement, and Accept is blocked where the client's words are still unclear. Includes the full project history.
-   - **Planning**: dependencies from fixed rules, labelled as suggestions. For example, online ordering needs a catalogue, cart, checkout, payment method and order notifications; each part shows whether the client mentioned it, and you mark it Needed, Not needed or Ask the client. Also shows which decisions are waiting on another one.
-   - **Brief & questions**: client questions ranked Critical / High / Medium / Low, each with why it matters and what triggered it (edit, add, remove, mark answered, copy one or all); an editable brief (edit, add and remove sections, restore the generated version, copy, export .md or Word) where open points say *To be confirmed*; and a deliverables checklist (add, edit, delete, complete, reopen, reorder, filter, copy, export CSV). The checklist never assigns a responsible person you did not enter.
+### 3. Import whole conversations
+- **Import a file** on the review page accepts:
+  - a WhatsApp **Export chat** file (.txt), or the .zip "with media", whose **voice notes** can be transcribed;
+  - an email thread, as an .eml file or pasted text;
+  - a **PDF** (read page by page) or a **Word** (.docx) brief.
+- A chat or thread pasted straight into the message box is recognised too.
+- You choose whose messages to include. The conversation becomes a dated transcript, one message per line, which is what gets reviewed.
+- Every quote shows **which message and date it came from** (for example *Riya Sharma · 15 Jan 2026, 11:45 · message 5*).
+- **The latest answer wins.** When the client changed their mind (different amounts, numbers or dates, a yes that became a no, or "actually… instead…"), both messages are shown, the older one crossed out. The decision is flagged *Changed their mind? Confirm it with the client* and is never silently decided.
+- Long chats keep the newest messages and say how many older ones were left out. Media that cannot be read, and voice notes that could not be transcribed, are listed and left out. Nothing is guessed.
 
-9. **Delivery and payments** (tracking only — no money moves through Alignify). Split the work into an optional advance and paid milestones, each linked to the agreed requirements. The payment plan travels with the agreement version, so the client confirms the scope and the payment plan together; if any amount changes afterwards, the page says it needs confirming again. Each milestone moves *Planned → In progress → Delivered → Approved* (or *Changes requested*): add delivery proof (a link and a note), send the client an **approval link**, and the client approves or asks for changes on their phone. Then mark it invoiced and record payments (part or full, with a reference). Unpaid invoices past the agreed terms show as **Overdue**. Approved scope changes can be priced and added as new milestones.
-10. **Edit the final brief.** On the Brief page, **Edit brief** lets you change the title, add a summary, reword agreed answers and open questions, add your own sections (for example *Hosting and handover*) and change the sign-off text. An answer you reword is marked *Edited by you — confirm the new wording with the client*, so an edit never passes as the client's agreement. **Reset to generated** brings back the original. Edits are kept with the project and logged in its history.
-11. **Documents and instructions on the plan.** Add a spec, style guide or your own build instructions to the Plan page: drop a file (.txt, .md, .csv or .docx, up to 2 MB) on the upload button, choose one, or type an instruction. The text is read in the browser, listed with the plan and included in the plan download, labelled as your material, not as agreed requirements. PDFs are not read yet; paste their text instead.
-12. **Project record.** One page with the original request, requirements, every agreement version and who confirmed it, milestones with proof, approvals and payments, scope changes and the full history. Export as .md or print.
+## 🧩 How it works
 
-**Also:** contradiction warnings on the review (for example "simple" plus payments and login, a tiny budget for a big scope, or two different budgets), each showing the client's own words; a permanent **project history** (who did what, when, with before → after values); and **My projects** with Open / Closed / Archived, search, sorting, the project's stage (New request → Brief created → Clarification → Agreement → Active project → Completed) and backup download/import.
+The steps are shown at the top of every page:
+
+1. **Add the message.** Paste it, import a whole conversation, or record the call. Recordings are transcribed by Gemini as spoken (English, Hindi or Hinglish; never translated).
+2. **Review.** 11 decisions are checked: deliverable, scope and pages, deadline, budget, definition of done, content, revisions, audience, look and feel, references, and tools. Each is labelled **Confirmed**, **Unclear** or **Missing**, with a one-line reason and the client's exact words.
+3. **Ask the client.** Lock your own answers privately, then invite the client to the project room (or send a one-off link). Answers are compared automatically: **Match**, **Partial**, **Conflict** or **No clear answer**.
+4. **Sign off.** A point only counts as agreed when both sides have committed to it.
+5. **Plan, quote and final brief.** Agreed points become a build plan, an hours estimate and an editable, printable brief. Open points stay *To be confirmed* and out of the price.
+
+Also included: agreement versions, a scope check for new requests, the Brief Stress Test (possible future disputes), a readiness report, contradiction warnings, a deliverables checklist, **My projects** with backups, and a permanent project history.
 
 ## ⚖️ How labels are decided
 
@@ -45,84 +59,81 @@ The AI never chooses a label. It only suggests quotes from the message and possi
 
 | Label | Rule |
 |---|---|
-| **Missing** | No exact words from the client's message cover this point |
-| **Unclear** | It is mentioned, but it contains a vague word (soon, modern, flexible, maybe…), fits more than one answer, or gives no usable answer |
+| **Missing** | No exact words from the client cover this point |
+| **Unclear** | It is mentioned, but contains a vague word (soon, modern, flexible…), fits more than one answer, or gives no usable answer |
 | **Confirmed** | It is mentioned, exactly one answer fits, and there is no vague word |
 
-Every quote is checked against the original message (`lib/quotes.ts`), so the AI cannot invent what the client said. If Gemini is unavailable, rule-based backup logic (`lib/backup.ts`) reviews the message using the same labelling rules, and the page says why the AI was not used.
+Every quote is checked against the original text (`lib/quotes.ts`), so the AI cannot invent what the client said. Without Gemini, a rule-based review (`lib/backup.ts`) uses the same labelling rules, and the page says why.
 
-## 🏗️ Architecture and main technical decisions
+## 🏗️ Architecture
 
 ```
-Browser (Next.js pages, React)                     Server (Next.js API routes)          Google Gemini
-──────────────────────────────                     ───────────────────────────          ─────────────
-Paste / record ─────────────────────────────────▶  /api/analyze, /api/transcribe ────▶  model (JSON)
-                                                      │  Zod validation of every reply
-Rules decide labels (lib/labels.ts)  ◀──────────────  ┘  quotes checked against the message
-Brief, checklist, questions, plan (lib/*)             (lib/backup.ts if AI unavailable)
-localStorage (alignify.v1.*)  ── no database
-Client links: data compressed into the URL #hash ──▶ /client, /agreement, /approve (client's phone)
-Reply links  ◀──────────────────────────────────────  client sends back a link ─▶ /reply imports it
+Browser (Next.js 16, React 19)                 Next.js API routes (server)              External
+──────────────────────────────                 ───────────────────────────              ────────
+Paste / import / record ─────────────────────▶ /api/analyze, /api/transcribe ─────────▶ Google Gemini
+  lib/conversation.ts, lib/readers.ts            Zod-validated replies, quotes checked
+  (WhatsApp, email, PDF, Word read in browser)   rule-based backup if AI unavailable
+Rules decide labels (lib/labels.ts)
+Project state: components/ProjectProvider.tsx ── localStorage (alignify.v1.*), works signed out
+          │
+          ▼ signed in: components/CloudSync.tsx
+Supabase (Postgres + Auth + Realtime), protected by row-level security
+  projects        full project, owner only
+  project_shared  only what the client may see (questions, agreement versions, milestones)
+  client_answers / confirmations   written by the client only; append-only confirmations
+  dev_answers     your locked answers; a client sees one only after answering that question
+  project_members, invites, events (activity feed)
+          │ live changes (Realtime)
+          ▼
+Client's phone: /join?code=… → /room?p=…  (answers, agreement confirmation, delivery approval)
 ```
 
 | Decision | Why |
 |---|---|
-| The AI suggests quotes; fixed rules choose the label | The problem statement says assumptions must never look like facts. Rules are testable; a model is not. |
-| Every quote is matched against the original text | Stops the AI from inventing what the client said. |
-| Zod schema on every AI reply, item by item | One bad item is dropped instead of breaking the whole review. |
-| Rule-based backup when Gemini fails | The core workflow works with no API key and no network to Google. |
-| No database, data in the browser | No accounts needed, nothing about the client stored on a server. Trade-off: data lives in one browser (backup file to move it). |
-| Client data inside the link after `#` | Browsers never send the `#` part to the server, so the client flow needs no backend; links expire and can be revoked. |
-| Payments are tracked only | Real payments would need a gateway, KYC and legal terms; tracking is honest about what is and isn't done. |
+| The AI suggests quotes; fixed rules choose labels | Assumptions must never look like facts. Rules are testable. |
+| Supabase with row-level security for the room | Privacy rules (hidden answers, the client's words that can't be edited) are enforced by the database, not by the page. The publishable key in the browser is safe because of this. Tested in `supabase/tests/rls_check.sql`. |
+| A separate `project_shared` table | The client never receives the freelancer's full project, only what is meant for them. |
+| Local-first, cloud optional | The app keeps working signed out, offline from Supabase, or without Supabase set up. |
+| Conversations become a dated transcript | One format for every source; each quote keeps its position, so its message and date are always known. |
+| Payments are tracked only | Real payments need a gateway, KYC and legal terms. Tracking is honest about what is done. |
 
-## 🔒 Privacy
+## 🔒 Security and privacy
 
-- No database. Projects are saved only in the developer's browser. **Download backup** on My projects saves everything to a file you can import on any computer.
-- Client links expire after 14 days and can be **revoked**: answers from a revoked or expired link are refused. A link that was already opened cannot be unsent, because nothing is stored on a server.
-- Client pages only receive the questions or the agreed version you chose to share — never your locked answers or internal notes.
-- The client link carries the questions inside the link itself, after the `#`. Browsers never send that part to the server.
-- Voice: with the AI transcript on, each recording is sent once to our server and Google Gemini to be written down, and is never stored. With it off, only the browser's speech service hears the audio.
-- The Gemini API key stays on the server.
+- **Keys:** the Gemini key stays on the server. The Supabase URL and publishable key are public by design; access is decided by row-level security. No secrets are committed (`.env*.local` is git-ignored).
+- **Who can see what:**
+  - A stranger cannot read any project, even with its id.
+  - A client sees only the shared part of rooms they joined.
+  - An invite works for 14 days and can be turned off. People can be removed from a room; their past answers stay in the record.
+- **Signed out:** projects stay in this browser only. One-off links carry their data after the `#`, which browsers never send to a server.
+- **Not e-signatures:** a confirmation or approval is a record of name, time and version, not an electronic signature or a legal contract.
+- **Voice:** recordings and voice notes are sent once to Gemini to be written down, and are not stored.
 
-## 🛠️ Tools & Technologies
+## 🛠️ Tools and technologies
 
-| Area | Tools / Technologies |
+| Area | Tools |
 |---|---|
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, CSS |
-| Design | An Awwwards-style landing page: opening counter, giant headline that rises out of a mask, a three.js pearl Möbius band (two sides, one surface, like an agreement) with light running along its single edge, a scroll-reactive marquee, a manifesto that lights up word by word, a pinned sideways story where each demo (review, ask, agree, track) is driven by the scroll, stacking step cards, magnetic buttons and a custom cursor. Reduced motion gets finished states and no pinning; without WebGL a drawn band is shown. Microinteractions across the app; an SVG “membrane” upload button on the Plan page; self-hosted fonts via Fontsource (Bricolage Grotesque, Instrument Serif, Instrument Sans, JetBrains Mono, Caveat) |
-| Backend | Next.js API routes (`/api/analyze`, `/api/compare`, `/api/transcribe`, `/api/tidy`, `/api/scope`, `/api/disputes` (Brief Stress Test), `/api/ai-status`) |
-| AI / LLM | Google Gemini API (`gemini-3.5-flash-lite`, with fallback models) |
-| Validation | Zod schemas for every AI response |
-| Voice | Gemini audio transcription (automatic English/Hindi/Hinglish detection) + Web Speech API for the live preview |
-| Storage | Browser localStorage; client links encoded and compressed in the URL |
-| Deployment | Vercel |
-| Tests | Vitest (`npm test`) |
-| Version Control | Git and GitHub |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, CSS; three.js / React Three Fiber, GSAP and Lenis on the landing page |
+| Backend | Next.js API routes: `analyze`, `compare`, `transcribe`, `tidy`, `scope`, `disputes`, `ai-status` |
+| Database, auth, live updates | Supabase: Postgres with row-level security, Auth, Realtime (`@supabase/supabase-js`) |
+| AI | Google Gemini (`gemini-3.5-flash-lite` with fallback models), Zod validation |
+| Files | PDF via `unpdf`; Word and WhatsApp ZIP read in the browser with a small ZIP reader |
+| Tests | Vitest (unit), Playwright (browser end-to-end), SQL row-level security check |
+| Hosting | Vercel |
 
-## 🤖 AI Tools Disclosure
+## 🤖 AI tools disclosure
 
+- **Google Gemini API** powers the review, answer comparison and transcription inside the app.
+- **Claude (Anthropic)** wrote a large share of the code with us, from our specifications and decisions, including the Round 3 work: the project room and its database rules, milestones and approvals in the room, and conversation import. It also wrote most of the automated tests and helped draft this README.
 - **Manus** generated an early version of the frontend UI.
-- **Google Gemini API** powers the message review and the comparison of answers inside the app.
-- **Claude (Anthropic)** wrote a large share of the code with us, from our specifications and decisions: voice capture, Gemini setup, labelling rules, the client-link workflow, saved projects, the printable brief, the tabbed review workspace (readiness report, Brief Stress Test, agreement tracking, dependencies, editable brief and checklist), the landing page (3D Möbius hero, scroll-driven story and its animations), the plan documents upload and brief editing, delivery and payment tracking, the project record, and most of the automated tests. It also helped design the illustrations and logo concepts and draft this README.
-- **ChatGPT** helped us brainstorm and refine our solution to the BriefReady problem statement.
+- **ChatGPT** helped us brainstorm the solution.
 - **NotebookLM** helped with research and documentation.
 
-## 👩‍💻 Team Contributions
+## 👩‍💻 Team: Hogwarts_Hackers
 
-**Team Hogwarts_Hackers**
+- **Aditi Nayak:** frontend development, UI/UX design, user experience.
+- **Princi Srivastava (team leader):** backend development, research, documentation, technical architecture.
 
-**Aditi Nayak**
-- Frontend development
-- UI/UX design
-- Designing and improving the user experience
-
-**Princi Srivastava** 
-- Backend development
-- Research
-- Project documentation
-- Supporting the technical architecture and project information
-
-## ▶️ Run It Locally
+## ▶️ Run it locally
 
 You need **Node.js 20 or later**.
 
@@ -130,86 +141,65 @@ You need **Node.js 20 or later**.
 git clone https://github.com/aditianayak15-code/Alignify-Hogwarts_Hackers-.git
 cd Alignify-Hogwarts_Hackers-
 npm install
+cp .env.example .env.local     # Windows PowerShell: Copy-Item .env.example .env.local
+npm run dev                    # http://localhost:5300
 ```
 
-Create `.env.local` in the project folder:
+With an empty `.env.local`, the whole app works in the browser: the review uses the rule-based backup, and accounts and the project room say they are not set up. To turn everything on, fill in `.env.local`:
 
-```
-GEMINI_API_KEY=your_key_here
-```
+| Variable | What it turns on |
+|---|---|
+| `GEMINI_API_KEY` | AI review, answer comparison and voice transcription. Server-only; never prefix it with `NEXT_PUBLIC_`. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Accounts, cloud projects and the project room. |
+| `NEXT_PUBLIC_AUTH_GOOGLE=1` | Shows "Continue with Google". Set it only after Google is enabled in Supabase. |
 
-```bash
-npm run dev
-```
+Check Gemini at http://localhost:5300/api/ai-status.
 
-Open **http://localhost:5300**. To check Gemini, open **http://localhost:5300/api/ai-status**.
+### Your own Supabase project (optional)
+
+1. Create a project at supabase.com.
+2. In the SQL editor, run the files in `supabase/migrations/` in name order.
+3. Run `supabase/tests/rls_check.sql`. It should print `all room checks passed` and leaves no data behind.
+4. Copy the project URL and publishable key into `.env.local`.
+5. For a demo where anyone can sign up straight away, open **Authentication** → the **Email** provider and turn off **Confirm email**.
 
 ## 🧪 Tests
 
 ```bash
-npm test          # 66 automated tests: labels, quotes, links, voice, contradictions, scope check, stress test, readiness, commitments, dependencies, brief, checklist, backups, payment states and commitments, reading Word and text documents
-npm run typecheck # TypeScript
-npm run build     # production build
+npm test            # 86 unit tests (Vitest)
+npm run typecheck
+npm run build
+npm start           # in a second terminal, then:
+npm run test:e2e    # browser end-to-end checks (Playwright)
 ```
 
-Browser end-to-end checks (Playwright, run during development) cover the full flow — paste → review → client link → agreement → milestones → client approval → payment → record — plus the landing page and phone layouts.
+- **Unit tests** cover: labels, quotes, links, voice, contradictions, scope check, stress test, readiness, backups, and payment states and commitments. They also cover conversation import: WhatsApp Android and iPhone formats, ZIP with voice notes, email threads, PDF, Word, sources and change-of-mind.
+- **`e2e/import-flow.mjs`** imports a WhatsApp ZIP, filters senders and tries the voice note. It then reviews the chat and checks that quotes show their source and date, that a change of mind is flagged, and that everything survives a refresh.
+- **`e2e/room-flow.mjs`** uses two real accounts in two separate browsers (one phone-sized). It covers:
+  - invite and join;
+  - private answers staying hidden until the client answers;
+  - live answers and comparison;
+  - refresh, and double-tapping Save;
+  - agreement and payment plan confirmation;
+  - delivery proof, a change request, re-delivery and approval;
+  - invoice and a UPI payment, and the project record.
+
+  It needs `E2E_FREELANCER_EMAIL`, `E2E_FREELANCER_PASSWORD`, `E2E_CLIENT_EMAIL` and `E2E_CLIENT_PASSWORD`. If Playwright's own browser isn't installed, set `CHROME_PATH` to an installed Chrome.
 
 ## ⚠️ Known limitations
 
-- No accounts or login: projects live in one browser (use the backup file to move them).
-- Reply links must be opened in the browser where the project is saved.
-- A link already opened cannot be unsent; revoking only refuses its replies.
-- Payments are tracked, not processed. Approvals and confirmations are recorded agreements, not legal e-signatures.
-- AI quality depends on Gemini; without a key, the rule-based review is used.
-- Plan documents: only .txt, .md, .csv and .docx are read (no PDFs or scanned images yet), and their text is stored in the browser.
+- Signed out, projects live in one browser (use the backup file to move them). The project room needs an account.
+- Voice notes and recordings need a Gemini key. Without one, they are listed as not transcribed and left out.
+- Change-of-mind detection compares the quotes the review picked. A change it doesn't quote can't be flagged. It always asks you to confirm and never decides alone.
+- Very long chats are cut to the newest 12,000 characters, with a note saying how many messages were left out.
+- Scanned PDFs (images) have no text to read; paste the text instead.
+- Payments are tracked, not processed. Confirmations and approvals are records, not legal e-signatures.
 
-## Run locally
+## 🗺️ Roadmap
 
-1. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-2. Create `.env.local` with your Gemini key:
-
-   ```env
-   GEMINI_API_KEY=your_key_here
-   GEMINI_MODEL=gemini-3.5-flash-lite
-   ```
-
-3. Start the dev server:
-
-   ```bash
-   npm run dev
-   ```
-
-   The app runs at http://localhost:5306.
-
-4. Typecheck and tests:
-
-   ```bash
-   npm run typecheck
-   npm test
-   ```
-
-5. Production build:
-
-   ```bash
-   npm run build
-   npm start
-   ```
-
-## Push to GitHub
-
-```bash
-git add -A
-git commit -m "your message"
-git push origin main
-```
-
-If the remote has new commits, pull first:
-
-```bash
-git pull origin main --rebaseush origin main
-```ebuff.site
+- WhatsApp Business API and Gmail connections, so conversations arrive without exporting.
+- UPI payment links and payment reminders through a licensed payment gateway.
+- Roles for agencies (several team members on one project) and more than one client per room.
+- Email and push notifications for new answers, approvals and overdue invoices.
+- Proper e-signature on agreement versions through a certified signing provider.
+- Hindi interface and more Indian languages for the client room.

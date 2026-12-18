@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./premium.css";
+import "./room.css";
 import AppShell from "@/components/AppShell";
 import SmoothScroll from "@/components/SmoothScroll";
 import { ProjectProvider } from "@/components/ProjectProvider";
+import { AuthProvider } from "@/components/AuthProvider";
+import { CloudSync } from "@/components/CloudSync";
 
 export const metadata: Metadata = {
   title: "Alignify — Great work starts with alignment",
@@ -22,9 +25,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <SmoothScroll />
-        <ProjectProvider>
-          <AppShell>{children}</AppShell>
-        </ProjectProvider>
+        <AuthProvider>
+          <ProjectProvider>
+            <CloudSync>
+              <AppShell>{children}</AppShell>
+            </CloudSync>
+          </ProjectProvider>
+        </AuthProvider>
       </body>
     </html>
   );

@@ -4,7 +4,21 @@ import { allowRequest, visitorKey } from "@/lib/limiter";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-/** One recording piece: 16 kHz mono WAV, at most ~100 seconds (about 3.2 MB). */
+/**
+ * What kind of audio this is, from its first bytes. WAV comes from the in-app recorder;
+ * OGG/Opus is a WhatsApp voice note from an imported chat.
+ */
+function audioType(b: Uint8Array): string | null {
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  if (b.length < 12) return null;
+  if (looksLikeWav(b)) return "audio/wav";
+  if (ascii(0, 4) === "OggS") return "audio/ogg";
+  if (ascii(0, 4) === "fLaC") return "audio/flac";
+  if (ascii(0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "audio/mp3";
+  return null;
+}
+
+/** One recording piece: 16 kHz mono WAV of ~100 seconds (about 3.2 MB), or one voice note. */
 const MAX_BYTES = 4_000_000;
 
 const SYSTEM = [
@@ -58,15 +72,19 @@ export async function POST(request: Request) {
   if (bytes.length > MAX_BYTES) {
     return Response.json({ ok: false, error: "This recording piece is too long." }, { status: 413 });
   }
-  if (!looksLikeWav(bytes)) {
-    return Response.json({ ok: false, error: "The recording is not a WAV file." }, { status: 400 });
+  const mimeType = audioType(bytes);
+  if (!mimeType) {
+    return Response.json(
+      { ok: false, error: "This audio format can't be transcribed. Use a WAV, OGG/Opus (WhatsApp voice note), MP3 or FLAC file." },
+      { status: 400 },
+    );
   }
 
   try {
     const raw = await askGeminiParts(
       SYSTEM.replace("SCRIPT_RULE", SCRIPT_RULES[script]),
       [
-        { inlineData: { mimeType: "audio/wav", data: Buffer.from(bytes).toString("base64") } },
+        { inlineData: { mimeType, data: Buffer.from(bytes).toString("base64") } },
         { text: "Transcribe this recording now, following the rules." },
       ],
       40_000,

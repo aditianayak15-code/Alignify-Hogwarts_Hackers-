@@ -4,15 +4,17 @@ import { ANALYZE_SYSTEM, buildAnalyzePrompt } from "@/lib/prompt";
 import { askGemini, describeProblem, geminiConfigured, PROBLEM_TEXT } from "@/lib/gemini";
 import { verifyQuotes } from "@/lib/quotes";
 import { labelFor } from "@/lib/labels";
-import { backupReview } from "@/lib/backup";
+import { backupReview, backupReviewConversation } from "@/lib/backup";
 import { rankQuestions } from "@/lib/questions";
 import { allowRequest, visitorKey } from "@/lib/limiter";
 import type { AnalyzeResponse, Point } from "@/lib/types";
+import { MAX_MESSAGE_CHARS } from "@/lib/limits";
+import { maskStamps } from "@/lib/conversation";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const MAX_CHARS = 5000;
+const MAX_CHARS = MAX_MESSAGE_CHARS;
 
 function fail(error: string, status: number) {
   return Response.json({ ok: false, error }, { status });
@@ -77,7 +79,9 @@ export async function POST(request: Request) {
     }
   }
 
-  const rules = backupReview(trimmed);
+  /* Dates and names in an imported conversation are not the client's words: hide them from the rules. */
+  const masked = maskStamps(trimmed);
+  const rules = masked === trimmed ? backupReview(trimmed) : backupReviewConversation(masked);
   const ruleById = new Map(rules.map((r) => [r.id, r]));
   const aiById = new Map(aiReplies.map((r) => [r.id, r]));
 

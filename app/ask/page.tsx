@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import FlowSteps from "@/components/FlowSteps";
+import RoomPanel from "@/components/RoomPanel";
+import { useAuth } from "@/components/AuthProvider";
 import { useProject } from "@/components/ProjectProvider";
 import {
   codeFromText,
@@ -43,6 +45,7 @@ export default function AskPage() {
     counts,
     disputes,
   } = useProject();
+  const auth = useAuth();
 
   const openPoints = useMemo(() => {
     return points.filter((point) => {
@@ -259,15 +262,18 @@ export default function AskPage() {
             </div>
           </section>
 
-          {/* ---------------- Step B ---------------- */}
+          {/* ---------------- Step B: shared project room (needs an account) ---------------- */}
+          <RoomPanel questions={selected.map((point) => ({ i: point.id, n: point.name, t: point.question, o: point.readings.slice(0, 2) }))} />
+
+          {/* ---------------- Step B / C: one link, no account ---------------- */}
           <section className="ask__card">
             <div className="ask__head">
-              <span className="ask__step">B</span>
+              <span className="ask__step">{auth.cloud ? "or" : "B"}</span>
               <div>
-                <h2 className="ask__h2">Send the client one link</h2>
+                <h2 className="ask__h2">{auth.cloud ? "Or send a one-off link (no account needed)" : "Send the client one link"}</h2>
                 <p className="ask__sub">
                   {selected.length} question{selected.length === 1 ? "" : "s"} selected. The questions travel inside the link, so
-                  nothing is stored on a server.
+                  nothing is stored on a server. The client sends a reply link back and you paste it below.
                 </p>
               </div>
             </div>

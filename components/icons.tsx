@@ -14,7 +14,10 @@ export type IconName =
   | "folder"
   | "send"
   | "brief"
-  | "shield";
+  | "shield"
+  | "user"
+  | "coin"
+  | "upload";
 
 export function Icon({ name }: { name: IconName }) {
   const common = {
@@ -128,6 +131,27 @@ export function Icon({ name }: { name: IconName }) {
         <svg {...common}>
           <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
           <path d="m9 12 2 2 4-4" />
+        </svg>
+      );
+    case "user":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+        </svg>
+      );
+    case "coin":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M9 8.5h6M9 11.5h6M12.5 8.5c2.5 0 2.5 3 0 3H9l5 4.5" />
+        </svg>
+      );
+    case "upload":
+      return (
+        <svg {...common}>
+          <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5" />
+          <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
         </svg>
       );
     case "brief":
