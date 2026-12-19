@@ -9,6 +9,7 @@ import HeroVisual from "@/components/landing/HeroVisual";
 import { Reveal } from "@/components/landing/Reveal";
 import ScrollFX from "@/components/landing/ScrollFX";
 import Magnetic from "@/components/Magnetic";
+import Creature from "@/components/Creature";
 import { heroAlign } from "@/components/three/align";
 import {
   AskDemo,
@@ -316,6 +317,60 @@ export default function HomePage() {
           <Reveal delay={120}>
             <DashboardDemo />
           </Reveal>
+        </div>
+      </section>
+
+      {/* ---------- three round-3 highlights ---------- */}
+      <section className="lp-section" id="features">
+        <div className="lp-wrap">
+          <Reveal>
+            <div className="lp-head">
+              <div>
+                <p className="lp-eyebrow lp-eyebrow--small">Built for real client work</p>
+                <h2 className="lp-title">Three upgrades that keep a project on track.</h2>
+              </div>
+              <p className="lp-sub lp-sub--narrow">
+                From the first conversation to the final payment: clear agreements, delivered milestones and a shared room for both sides.
+              </p>
+            </div>
+          </Reveal>
+          <div className="lp-three">
+            <Reveal>
+              <article className="lp-three__card">
+                <span className="lp-three__ico" aria-hidden="true">01</span>
+                <h3>Shared project room</h3>
+                <p>Requirements, agreement versions, private answers, activity and scope changes sit together. Each side sees exactly what they should.</p>
+                <Link href="/account">Set up accounts &amp; room →</Link>
+              </article>
+            </Reveal>
+            <Reveal delay={90}>
+              <article className="lp-three__card">
+                <span className="lp-three__ico" aria-hidden="true">02</span>
+                <h3>Milestones &amp; payments</h3>
+                <p>Paid milestones linked to agreed work, delivery proof, client approval, invoices and overdue tracking. Alignify tracks payments; it never moves money.</p>
+                <Link href="/delivery">Track milestones →</Link>
+              </article>
+            </Reveal>
+            <Reveal delay={180}>
+              <article className="lp-three__card">
+                <span className="lp-three__ico" aria-hidden="true">03</span>
+                <h3>Whole conversations</h3>
+                <p>Import a WhatsApp chat, email thread or discussion. Alignify pulls out requirements, budget, deadline and decisions, and flags changed values with the original message.</p>
+                <Link href="/workspace">Import a conversation →</Link>
+              </article>
+            </Reveal>
+          </div>
+          <div className="lp-creature">
+            <Reveal>
+              <div className="lp-creature__card">
+                <Creature size={120} />
+                <div>
+                  <b>Meet your project guide</b>
+                  <p>It stays calm, asks only what changes the price, and keeps both sides on the same page.</p>
+                </div>
+              </div>
+            </Reveal>
+          </div>
         </div>
       </section>
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./premium.css";
 import "./room.css";
+import "./design-round3.css";
 import AppShell from "@/components/AppShell";
 import SmoothScroll from "@/components/SmoothScroll";
 import { ProjectProvider } from "@/components/ProjectProvider";
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f7f5ff",
+  themeColor: "#FAF8F2",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

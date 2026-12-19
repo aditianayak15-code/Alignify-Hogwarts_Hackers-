@@ -5,18 +5,26 @@
    ============================================================ */
 
 :root {
-  --paper: #F8F6F1;
-  --paper-2: #FFFDF9;
-  --paper-3: #EAE8E2;
+  --paper: #FAF8F2;
+  --paper-2: #FFFEFA;
+  --paper-3: #F3F0E8;
   --card: #ffffff;
-  --border: #E2DDD3;
-  --line: rgba(32, 33, 36, 0.12);
-  --line-soft: rgba(32, 33, 36, 0.06);
+  --border: #E7E0D2;
+  --line: rgba(37, 37, 43, 0.12);
+  --line-soft: rgba(37, 37, 43, 0.06);
 
-  --ink: #202124;
-  --ink-2: #3B3D40;
-  --ink-soft: #5F6164;
-  --mute: #8C8A84;
+  --ink: #25252B;
+  --ink-2: #3A3A44;
+  --ink-soft: #5E5E6B;
+  --mute: #8B8A98;
+
+  --cream: #F3F0E8;
+  --lavender: #C9BCEB;
+  --lavender-soft: #EEE9FA;
+  --blue: #BFD8ED;
+  --blue-soft: #EAF3FB;
+  --sunny: #F5D77B;
+  --sunny-soft: #FCF4DD;
 
   --ok: #0d7a54;
   --ok-bg: #dcf7ea;
@@ -25,20 +33,20 @@
   --bad: #bd2456;
   --bad-bg: #ffe3ee;
 
-  --dev: #FF6B35;
-  --dev-2: #FFA36B;
-  --pink: #FFC857;
-  --client: #E95724;
+  --dev: #6F5BB5;
+  --dev-2: #9B8AD9;
+  --pink: #F5D77B;
+  --client: #4E7FA8;
 
-  --grad: linear-gradient(112deg, #FF6B35 0%, #FF8A4C 52%, #FFC857 100%);
-  --grad-soft: linear-gradient(120deg, rgba(255, 107, 53, 0.14), rgba(255, 200, 87, 0.12));
-  --glow: 0 24px 60px -26px rgba(255, 107, 53, 0.5);
+  --grad: linear-gradient(112deg, #7C68C4 0%, #8FAFD4 52%, #F5D77B 100%);
+  --grad-soft: linear-gradient(120deg, rgba(201, 188, 235, 0.28), rgba(191, 216, 237, 0.24));
+  --glow: 0 24px 60px -26px rgba(111, 91, 181, 0.42);
 
   --radius: 24px;
   --radius-sm: 14px;
-  --shadow-sm: 0 10px 26px -20px rgba(70, 46, 24, 0.5);
-  --shadow: 0 26px 56px -36px rgba(70, 46, 24, 0.55);
-  --shadow-lg: 0 54px 100px -58px rgba(70, 46, 24, 0.6);
+  --shadow-sm: 0 10px 26px -20px rgba(60, 52, 86, 0.38);
+  --shadow: 0 26px 56px -36px rgba(60, 52, 86, 0.42);
+  --shadow-lg: 0 54px 100px -58px rgba(60, 52, 86, 0.46);
 
   --display: "Segoe UI Variable Display", "Segoe UI", ui-sans-serif, -apple-system, "Helvetica Neue",
     Arial, sans-serif;
@@ -57,8 +65,9 @@ body {
   font-family: var(--sans);
   background-image:
     radial-gradient(70% 50% at 4% -8%, rgba(255, 255, 255, 0.98), transparent 62%),
-    radial-gradient(52% 44% at 99% 0%, rgba(255, 150, 90, 0.22), transparent 68%),
-    radial-gradient(48% 42% at 50% 108%, rgba(255, 200, 87, 0.14), transparent 72%);
+    radial-gradient(52% 44% at 99% 0%, rgba(201, 188, 235, 0.3), transparent 68%),
+    radial-gradient(48% 42% at 50% 108%, rgba(191, 216, 237, 0.24), transparent 72%),
+    radial-gradient(36% 30% at 82% 82%, rgba(245, 215, 123, 0.18), transparent 70%);
   background-attachment: fixed;
   overflow-x: hidden;
 }

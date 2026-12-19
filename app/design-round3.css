@@ -1,0 +1,40 @@
+/* Round 3 visual identity — furry guide and landing feature highlights. */
+
+.creature { display: block; overflow: visible; }
+.creature__float { animation: creature-float 4.8s ease-in-out infinite; transform-origin: 100px 120px; }
+.creature__eyes { animation: creature-blink 5.6s infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes creature-float { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-6px) rotate(1.2deg); } }
+@keyframes creature-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .creature__float, .creature__eyes { animation: none; }
+}
+
+.lp-creature { display: grid; place-items: center; margin-top: 22px; }
+.lp-creature__card {
+  display: flex; align-items: center; gap: 18px; padding: 16px 24px;
+  border-radius: 26px; background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--border); box-shadow: var(--shadow);
+  backdrop-filter: blur(14px); max-width: 480px;
+}
+.lp-creature__card p { font-size: 0.92rem; color: var(--ink-soft); line-height: 1.5; }
+.lp-creature__card b { display: block; color: var(--ink); font-size: 0.98rem; margin-bottom: 2px; }
+
+.lp-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.lp-three__card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 26px 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 10px;
+}
+.lp-three__ico {
+  width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--lavender-soft); color: #5A469E; font-weight: 700; font-size: 0.86rem;
+}
+.lp-three__card:nth-child(2) .lp-three__ico { background: var(--blue-soft); color: #3C6A93; }
+.lp-three__card:nth-child(3) .lp-three__ico { background: var(--sunny-soft); color: #8A6A12; }
+.lp-three__card h3 { font-size: 1.12rem; }
+.lp-three__card p { color: var(--ink-soft); font-size: 0.94rem; line-height: 1.55; }
+.lp-three__card a { color: var(--dev); font-weight: 600; font-size: 0.9rem; margin-top: auto; }
+
+@media (max-width: 860px) { .lp-three { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .lp-creature__card { flex-direction: column; text-align: center; }
+}
