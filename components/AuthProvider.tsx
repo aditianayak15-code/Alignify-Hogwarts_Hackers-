@@ -47,17 +47,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return error ? friendlyError(error) : null;
   }, []);
 
-  const signUp = useCallback(async (name: string, email: string, password: string) => {
-    const sb = supabase();
-    if (!sb) return { error: "Cloud sign-in isn't set up on this copy of Alignify.", needsConfirm: false };
-    const { data, error } = await sb.auth.signUp({
-      email: email.trim(),
-      password,
-      options: { data: { name: name.trim().slice(0, 80) }, emailRedirectTo: `${window.location.origin}/account` },
-    });
-    if (error) return { error: friendlyError(error), needsConfirm: false };
-    return { error: null, needsConfirm: !data.session };
-  }, []);
+  const signUp = useCallback(
+    async (name: string, email: string, password: string) => {
+      const sb = supabase();
+      if (!sb) return { error: "Cloud sign-in isn't set up on this copy of Alignify.", needsConfirm: false };
+      try {
+        /* The server creates the account ready to use, then the browser signs in. */
+        const response = await fetch("/api/auth/signup", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name, email, password }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!response.ok || !payload.ok) {
+          return { error: payload.error ?? "We could not create the account right now. Try again.", needsConfirm: false };
+        }
+      } catch {
+        return { error: "The server did not answer. Check your connection and try again.", needsConfirm: false };
+      }
+      const err = await signIn(email, password);
+      return { error: err, needsConfirm: false };
+    },
+    [signIn],
+  );
 
   const signInWithGoogle = useCallback(async (next: string) => {
     const sb = supabase();
