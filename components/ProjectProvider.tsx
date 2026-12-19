@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { buildBrief, projectNameFrom } from "@/lib/brief";
+import { DEMO_ID, DEMO_SEEDED_KEY, buildDemoProject } from "@/lib/demoProject";
 import type { BriefSection, ClientQ, QOverride, Task } from "@/lib/deliverables";
 import type { Dispute, DisputeSet } from "@/lib/disputes";
 import {
@@ -102,7 +103,11 @@ interface ProjectContextValue {
   projectId: string;
   projects: ProjectMeta[];
   storageError: boolean;
+  /** True while the built-in sample project is open. */
+  isDemo: boolean;
   newProject: () => void;
+  /** Open (or restore) the complete sample project so every page has content. */
+  loadDemo: () => void;
   openProject: (id: string) => void;
   deleteProject: (id: string) => void;
   setProjectClosed: (id: string, closed: boolean) => void;
@@ -384,6 +389,25 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     const currentId = window.localStorage.getItem(CURRENT_KEY);
     const saved = currentId ? readJson<SavedProject>(projectKey(currentId)) : null;
     const lastName = window.localStorage.getItem(`${PREFIX}.developerName`) ?? "";
+
+    /* First visit: open a complete sample project, so brief, delivery and the rest are never blank. */
+    if (!saved && list.length === 0 && !window.localStorage.getItem(DEMO_SEEDED_KEY)) {
+      const demo = buildDemoProject();
+      writeJson(projectKey(demo.id), demo);
+      const demoMeta = metaFor(demo);
+      writeJson(LIST_KEY, [demoMeta]);
+      try {
+        window.localStorage.setItem(CURRENT_KEY, demo.id);
+        window.localStorage.setItem(DEMO_SEEDED_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+      setProjects([demoMeta]);
+      applyProject(demo);
+      setHydrated(true);
+      return;
+    }
+
     setProjects(list);
     if (saved && typeof saved.id === "string") {
       applyProject(saved);
@@ -1011,6 +1035,18 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(CURRENT_KEY, project.id);
   }, []);
 
+  /** Open the built-in sample project, fresh and complete. */
+  const loadDemo = useCallback(() => {
+    const demo = buildDemoProject();
+    openRecord(demo);
+    try {
+      window.localStorage.setItem(DEMO_SEEDED_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setPendingAnalyze(false);
+  }, [openRecord]);
+
   const localRecords = useCallback((): SavedProject[] => {
     const list = readJson<ProjectMeta[]>(LIST_KEY) ?? [];
     return list
@@ -1522,7 +1558,9 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     projectId,
     projects,
     storageError,
+    isDemo: projectId === DEMO_ID,
     newProject,
+    loadDemo,
     openProject,
     deleteProject,
     setProjectClosed,

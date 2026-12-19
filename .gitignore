@@ -13,3 +13,6 @@ preview-*.png
 /freebuff-sites-build/
 /.open-next/
 /.wrangler/
+
+# local vercel link
+.vercel

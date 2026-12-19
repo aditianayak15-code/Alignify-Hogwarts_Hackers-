@@ -73,7 +73,7 @@
 @media (max-width: 620px) { .account__me, .account__move { grid-template-columns: 1fr; } .account__status { justify-content: flex-start; } }
 
 /* room panel on the Ask page */
-.room-panel { border-color: rgba(255, 107, 53, 0.35); }
+.room-panel { border-color: rgba(111, 91, 181, 0.35); }
 .room-panel .ask__head { position: relative; }
 .room-panel__live {
   margin-left: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;

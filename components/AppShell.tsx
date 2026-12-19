@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { useProject } from "./ProjectProvider";
@@ -36,7 +36,8 @@ const CLIENT_PAGES = ["/client", "/agreement", "/approve", "/join", "/room"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { projectName, hydrated, data, closedAt, archivedAt, storageError } = useProject();
+  const { projectName, hydrated, data, closedAt, archivedAt, storageError, isDemo, newProject } = useProject();
+  const router = useRouter();
   const clientView = CLIENT_PAGES.some((page) => pathname?.startsWith(page));
   const auth = useAuth();
   const cloud = useCloudSync();
@@ -145,6 +146,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </nav>
 
+          {hydrated && isDemo && (
+            <button
+              type="button"
+              className="topbar__sample"
+              title="This is a ready-made sample project. Start a fresh project of your own."
+              onClick={() => {
+                newProject();
+                router.push("/workspace");
+              }}
+            >
+              Sample project <span>· Start fresh</span>
+            </button>
+          )}
           {hydrated && data && (
             <span className="topbar__project" title="The project you are working on">
               <span className={closedAt ? "topbar__dot topbar__dot--closed" : "topbar__dot"} aria-hidden="true" />

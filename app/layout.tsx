@@ -3,8 +3,10 @@ import "./globals.css";
 import "./premium.css";
 import "./room.css";
 import "./design-round3.css";
+import "./motion.css";
 import AppShell from "@/components/AppShell";
 import SmoothScroll from "@/components/SmoothScroll";
+import MotionFX from "@/components/MotionFX";
 import { ProjectProvider } from "@/components/ProjectProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import { CloudSync } from "@/components/CloudSync";
@@ -26,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <SmoothScroll />
+        <MotionFX />
         <AuthProvider>
           <ProjectProvider>
             <CloudSync>

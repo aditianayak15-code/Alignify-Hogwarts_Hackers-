@@ -285,6 +285,7 @@ export default function Workspace() {
     hydrated,
     disputes,
     links,
+    loadDemo,
   } = useProject();
 
   const stressBusy = useStressTest();
@@ -538,6 +539,16 @@ export default function Workspace() {
     document.getElementById("composer")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  /** Open the full sample project: review, agreed brief, milestones and history. */
+  function openDemo() {
+    setError(null);
+    setImported(null);
+    loadDemo();
+    window.setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 180);
+  }
+
   function downloadBrief() {
     const blob = new Blob([brief.markdown], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -572,8 +583,8 @@ export default function Workspace() {
           <Link className="btn btn--ghost" href="/capture">
             Record instead
           </Link>
-          <button type="button" className="btn btn--ghost" onClick={loadSample}>
-            Fill a sample
+          <button type="button" className="btn btn--ghost" onClick={openDemo}>
+            Open sample project
           </button>
         </div>
       </div>
