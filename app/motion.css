@@ -484,6 +484,127 @@ body::before {
   animation: card-in 0.45s ease both;
 }
 
+/* ---------- sign in / sign out controls ---------- */
+
+.topbar__auth {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.authchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 190px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.authchip:hover {
+  border-color: var(--dev);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.authchip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.authchip__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(13, 122, 84, 0.14);
+}
+
+.authchip.cloudchip--saving .authchip__dot {
+  background: var(--warn);
+  animation: room-pulse 1s ease-in-out infinite;
+}
+
+.authchip.cloudchip--error .authchip__dot {
+  background: var(--bad);
+}
+
+.topbar__signin {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 17px;
+  border-radius: 100px;
+  background: var(--grad);
+  background-size: 180% 180%;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 650;
+  box-shadow: 0 10px 22px -14px rgba(111, 91, 181, 0.85);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.2s ease;
+}
+
+.topbar__signin:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 15px 28px -14px rgba(111, 91, 181, 0.95);
+  animation: gradient-pan 2.4s linear infinite;
+}
+
+.topbar__signout {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.topbar__signout:hover {
+  color: var(--bad);
+  border-color: rgba(189, 36, 86, 0.35);
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+.authform__or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--mute);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.authform__or::before,
+.authform__or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.authform__google {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.authform__google:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(111, 91, 181, 0.4);
+  box-shadow: var(--shadow-sm);
+}
+
 /* ---------- project cards and demos ---------- */
 
 .pcard__thumb-letter {

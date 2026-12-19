@@ -166,23 +166,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {(archivedAt || closedAt) && <span className="topbar__closed">{archivedAt ? "Archived" : "Closed"}</span>}
             </span>
           )}
-          {auth.cloud && auth.ready && (
-            <Link
-              href="/account"
-              className={`cloudchip cloudchip--${cloud.state}`}
-              title={cloud.error ?? (auth.user ? `Signed in as ${auth.user.email}` : "Sign in to save projects to the cloud")}
-            >
-              <span className="cloudchip__dot" aria-hidden="true" />
-              {!auth.user
-                ? "Sign in"
-                : cloud.state === "saving"
-                  ? "Saving…"
-                  : cloud.state === "saved"
-                    ? "Saved to cloud"
-                    : cloud.state === "error"
-                      ? "Not saved"
-                      : auth.displayName || "Account"}
-            </Link>
+          {auth.ready && (
+            <div className="topbar__auth">
+              {auth.user ? (
+                <>
+                  <Link
+                    href="/account"
+                    className={`authchip cloudchip--${cloud.state}`}
+                    title={cloud.error ?? `Signed in as ${auth.user.email}`}
+                  >
+                    <span className="authchip__dot" aria-hidden="true" />
+                    <span className="authchip__name">
+                      {cloud.state === "saving"
+                        ? "Saving…"
+                        : cloud.state === "error"
+                          ? "Not saved"
+                          : auth.displayName || auth.user.email}
+                    </span>
+                  </Link>
+                  <button type="button" className="topbar__signout" onClick={() => void auth.signOut()}>
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <Link href="/account" className="topbar__signin">
+                  Sign in
+                </Link>
+              )}
+            </div>
           )}
           <span className="scroll-progress" aria-hidden="true">
             <span style={{ transform: `scaleX(${progress})` }} />

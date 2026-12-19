@@ -36,6 +36,10 @@ export function friendlyError(error: unknown): string {
   if (m.includes("email not confirmed")) return "Confirm your email first: open the link we sent you, then sign in.";
   if (m.includes("unable to validate email") || m.includes("invalid email")) return "That email address doesn't look right.";
   if (m.includes("rate limit") || m.includes("too many")) return "Too many tries in a short time. Wait a minute and try again.";
+  if (m.includes("provider is not enabled") || m.includes("unsupported provider"))
+    return "Google sign-in is not switched on yet. In Supabase, open Authentication → Providers → Google, add your Google client ID and secret, then try again.";
+  if (m.includes("redirect_uri_mismatch") || m.includes("redirect url") || m.includes("redirect_to"))
+    return "Google sign-in needs this site's address in the allowed redirect list. Add it in Supabase → Authentication → URL Configuration, then try again.";
   if (m.includes("failed to fetch") || m.includes("network")) return "Can't reach the cloud right now. Check your internet connection and try again.";
   if (m.includes("jwt") || m.includes("not authenticated") || m.includes("sign in first")) return "Your sign-in has expired. Sign in again.";
   if (m.includes("row-level security") || m.includes("permission denied")) return "You don't have access to this project.";

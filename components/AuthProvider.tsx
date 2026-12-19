@@ -62,11 +62,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async (next: string) => {
     const sb = supabase();
     if (!sb) return "Cloud sign-in isn't set up on this copy of Alignify.";
-    const { error } = await sb.auth.signInWithOAuth({
+    const redirectTo = `${window.location.origin}${next.startsWith("/") ? next : "/account"}`;
+    const { data, error } = await sb.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}${next.startsWith("/") ? next : "/account"}` },
+      options: { redirectTo, skipBrowserRedirect: true },
     });
-    return error ? friendlyError(error) : null;
+    if (error) return friendlyError(error);
+    if (!data?.url) return "Google sign-in could not start. Try again.";
+    /* Check the Google page before leaving Alignify, so a provider that is not switched on gives a clear message. */
+    try {
+      const probe = await fetch(data.url, { method: "GET", redirect: "manual", credentials: "omit" });
+      if (probe.type !== "opaqueredirect" && !probe.ok) {
+        const body = (await probe.json().catch(() => null)) as { msg?: string; error_description?: string; error?: string } | null;
+        const message = body?.msg || body?.error_description || body?.error;
+        if (message) return friendlyError({ message });
+      }
+    } catch {
+      /* If the check cannot run, continue to Google as usual. */
+    }
+    window.location.assign(data.url);
+    return null;
   }, []);
 
   const signOut = useCallback(async () => {

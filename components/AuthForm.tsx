@@ -103,11 +103,10 @@ export default function AuthForm({ next = "/account", audience = "freelancer", o
       <button type="submit" className="btn btn--primary authform__go" disabled={busy}>
         {busy ? "Please wait…" : mode === "signin" ? "Sign in" : audience === "client" ? "Create account and join" : "Create account"}
       </button>
-      {auth.google && (
-        <button type="button" className="btn btn--ghost authform__google" onClick={google} disabled={busy}>
-          <span aria-hidden="true" className="authform__g">G</span> Continue with Google
-        </button>
-      )}
+      <span className="authform__or" aria-hidden="true">or</span>
+      <button type="button" className="btn btn--ghost authform__google" onClick={google} disabled={busy}>
+        <span aria-hidden="true" className="authform__g">G</span> Continue with Google
+      </button>
       <p className="authform__small">
         {mode === "signin" ? "New here? " : "Already have an account? "}
         <button type="button" className="linkbtn" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>
